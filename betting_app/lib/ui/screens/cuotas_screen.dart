@@ -27,6 +27,32 @@ Reglas:
 - Incluye todas las casas que veas para cada partido.
 - No inventes cuotas: copia solo las que estén en la página.''';
 
+/// Prompt para pegar en la app de Claude junto a capturas de las webs de
+/// cuotas. El usuario indica al final la casa de cada captura.
+const _promptCapturas = '''Te adjunto capturas de pantalla de webs de apuestas con cuotas 1X2. Extrae TODOS los partidos visibles en las capturas y devuélveme SOLO un JSON válido (sin texto alrededor, sin ```), con esta estructura exacta:
+
+[
+  {
+    "partido": "Local vs Visitante",
+    "fecha": "2026-09-12T21:00",
+    "cuotas": [
+      {"casa": "Bet365", "1": 2.35, "X": 3.15, "2": 3.50}
+    ]
+  }
+]
+
+Reglas:
+- "1" = victoria local, "X" = empate, "2" = victoria visitante.
+- Usa punto decimal (2.35, no 2,35). Si una cuota no aparece o no se lee con claridad, pon null.
+- La casa de cada captura es la que indico abajo. Si no la indico, usa el nombre que se vea en la captura; si no se ve, pon "Casa N" (N = número de captura).
+- Si el mismo partido aparece en varias capturas, júntalo en UNA sola entrada con una cuota por casa y el mismo nombre de partido.
+- Si no se ve la fecha, pon null.
+- No inventes cuotas: copia solo las que se vean en las capturas.
+
+Casas de cada captura (en orden):
+1.
+2. ''';
+
 class CuotasScreen extends StatelessWidget {
   const CuotasScreen({super.key});
 
@@ -117,6 +143,7 @@ class CuotasScreen extends StatelessWidget {
     final ctrl = TextEditingController();
     String? error;
     var copiado = false;
+    var capturas = false;
     showDialog<void>(
       context: context,
       builder: (context) {
@@ -131,7 +158,22 @@ class CuotasScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('1. Copia este prompt y pégalo en el navegador de Claude, en la página de cuotas:',
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, icon: Icon(Icons.public, size: 16), label: Text('Navegador')),
+                      ButtonSegment(value: true, icon: Icon(Icons.image_outlined, size: 16), label: Text('Capturas')),
+                    ],
+                    selected: {capturas},
+                    onSelectionChanged: (s) => setLocal(() {
+                      capturas = s.first;
+                      copiado = false;
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                      capturas
+                          ? '1. Copia este prompt, pégalo en la app de Claude, adjunta las capturas y completa la casa de cada una:'
+                          : '1. Copia este prompt y pégalo en el navegador de Claude, en la página de cuotas:',
                       style: TextStyle(fontSize: 12.5, color: p.ink2)),
                   const SizedBox(height: 8),
                   Container(
@@ -144,7 +186,7 @@ class CuotasScreen extends StatelessWidget {
                     ),
                     padding: const EdgeInsets.all(10),
                     child: SingleChildScrollView(
-                      child: SelectableText(_promptCuotas, style: mono.copyWith(fontSize: 11, height: 1.35)),
+                      child: SelectableText(capturas ? _promptCapturas : _promptCuotas, style: mono.copyWith(fontSize: 11, height: 1.35)),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -152,11 +194,11 @@ class CuotasScreen extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: OutlinedButton.icon(
                       onPressed: () async {
-                        await Clipboard.setData(const ClipboardData(text: _promptCuotas));
+                        await Clipboard.setData(ClipboardData(text: capturas ? _promptCapturas : _promptCuotas));
                         setLocal(() => copiado = true);
                       },
                       icon: Icon(copiado ? Icons.check : Icons.copy, size: 16),
-                      label: Text(copiado ? 'Copiado' : 'Copiar prompt'),
+                      label: Text(copiado ? 'Copiado' : (capturas ? 'Copiar prompt para capturas' : 'Copiar prompt')),
                     ),
                   ),
                   const SizedBox(height: 16),
