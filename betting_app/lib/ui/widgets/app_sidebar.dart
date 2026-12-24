@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../state/app_state.dart';
 import '../theme.dart';
@@ -11,12 +12,14 @@ class AppSidebar extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final List<NavItem> items;
   final bool mostrarPromo;
+  final bool mostrarFecha;
   const AppSidebar(
       {super.key,
       required this.selected,
       required this.onSelect,
       required this.items,
-      this.mostrarPromo = true});
+      this.mostrarPromo = true,
+      this.mostrarFecha = true});
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +34,18 @@ class AppSidebar extends StatelessWidget {
           children: [
             for (var i = 0; i < items.length; i++)
               _NavButton(item: items[i], on: i == selected, onTap: () => onSelect(i)),
+            if (mostrarFecha) ...[
+              const SizedBox(height: 16),
+              Container(
+                decoration: BoxDecoration(
+                  color: p.panel2,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: p.line),
+                ),
+                padding: const EdgeInsets.all(12),
+                child: const FechaControls(),
+              ),
+            ],
             if (mostrarPromo) ...[
               const SizedBox(height: 16),
               Container(
@@ -116,6 +131,58 @@ class _NavButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Selector de fecha máxima de los partidos. Reutilizable en la barra lateral
+/// (ancho) y encima de la pantalla (móvil).
+class FechaControls extends StatelessWidget {
+  const FechaControls({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final p = Theme.of(context).extension<AppPalette>()!;
+    final max = state.fechaMax;
+    final ocultos = state.partidos.length - state.partidosEnPlazo.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Fecha máxima', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => _elegir(context, state),
+              icon: const Icon(Icons.event_outlined, size: 16),
+              label: Text(max == null ? 'Sin límite' : DateFormat('dd/MM/yyyy').format(max)),
+            ),
+          ),
+          if (max != null)
+            IconButton(
+              tooltip: 'Quitar fecha máxima',
+              onPressed: () => state.setFechaMax(null),
+              icon: const Icon(Icons.close, size: 16),
+            ),
+        ]),
+        if (max != null) ...[
+          const SizedBox(height: 4),
+          Text('Partidos ocultos: $ocultos de ${state.partidos.length}',
+              style: TextStyle(fontSize: 11.5, color: p.ink2)),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _elegir(BuildContext context, AppState state) async {
+    final fecha = await showDatePicker(
+      context: context,
+      initialDate: state.fechaMax ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      helpText: 'Partidos hasta (incluido)',
+    );
+    if (fecha != null) state.setFechaMax(fecha);
   }
 }
 

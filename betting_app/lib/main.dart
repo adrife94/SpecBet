@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'state/app_state.dart';
 import 'ui/app_shell.dart';
@@ -30,6 +31,9 @@ class _BettingAppState extends State<BettingApp> {
         builder: (context, _) => MaterialApp(
           title: 'SpecBet',
           debugShowCheckedModeBanner: false,
+          locale: const Locale('es', 'ES'),
+          supportedLocales: const [Locale('es', 'ES')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: buildTheme(false),
           darkTheme: buildTheme(true),
           themeMode: state.oscuro ? ThemeMode.dark : ThemeMode.light,

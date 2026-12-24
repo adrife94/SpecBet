@@ -36,7 +36,7 @@ class _BonusScreenState extends State<BonusScreen> {
     final min = parseDec(minC.text);
     final valido = imp != null && imp > Decimal.fromInt(0) && min != null && min > Decimal.fromInt(1) && sel != null;
     final ops = valido
-        ? opcionesBonus(state.partidos, casaBono: sel, importe: imp, cuotaMinima: min, promo: state.filtroPromo)
+        ? opcionesBonus(state.partidosEnPlazo, casaBono: sel, importe: imp, cuotaMinima: min, promo: state.filtroPromo)
         : <OpcionBonus>[];
 
     return ListView(padding: const EdgeInsets.all(18), children: [

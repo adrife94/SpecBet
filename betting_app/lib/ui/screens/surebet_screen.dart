@@ -29,7 +29,7 @@ class _SurebetScreenState extends State<SurebetScreen> {
     final filtro = state.filtroPromo;
     final inv = parseDec(invCtrl.text);
     final valido = inv != null && inv > Decimal.fromInt(0);
-    final repartos = valido ? repartir(state.partidos, inv, promo: filtro) : <Reparto>[];
+    final repartos = valido ? repartir(state.partidosEnPlazo, inv, promo: filtro) : <Reparto>[];
 
     return ListView(padding: const EdgeInsets.all(18), children: [
       screenTitle(context, 'Surebet',

@@ -15,7 +15,7 @@ class ComparadorScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final p = Theme.of(context).extension<AppPalette>()!;
-    final evaluados = comparar(state.partidos);
+    final evaluados = comparar(state.partidosEnPlazo);
 
     return ListView(
       padding: const EdgeInsets.all(18),

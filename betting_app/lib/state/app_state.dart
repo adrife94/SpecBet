@@ -12,6 +12,9 @@ class AppState extends ChangeNotifier {
   bool promoOn = false;
   final Set<String> promoCasas = <String>{}; // el usuario marca las casas con promo
 
+  /// Último día admitido para los partidos (fecha límite de un bono).
+  DateTime? fechaMax;
+
   String inversion = '200';
   String archivo = 'ejemplo.json';
   String sello = 'datos de ejemplo';
@@ -20,6 +23,9 @@ class AppState extends ChangeNotifier {
   /// Las herramientas lo pasan a su cálculo para reposicionar las patas de ganar.
   FiltroPromo? get filtroPromo =>
       (promoOn && promoCasas.isNotEmpty) ? FiltroPromo(promoCasas.map(normalizar).toSet()) : null;
+
+  /// Partidos que ven las herramientas: los que entran en [fechaMax].
+  List<Partido> get partidosEnPlazo => filtrarPorFecha(partidos, fechaMax);
 
   /// Casas presentes, en orden de primera aparición.
   List<String> get casas {
@@ -45,6 +51,11 @@ class AppState extends ChangeNotifier {
 
   void alternarPromoCasa(String casa) {
     if (!promoCasas.remove(casa)) promoCasas.add(casa);
+    notifyListeners();
+  }
+
+  void setFechaMax(DateTime? fecha) {
+    fechaMax = fecha;
     notifyListeners();
   }
 

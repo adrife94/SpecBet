@@ -35,6 +35,9 @@ class _AppShellState extends State<AppShell> {
   /// El filtro promo solo aplica a las calculadoras que colocan apuestas a ganar
   static const _promoTabs = {'Surebet', 'Freebet', 'Bono', 'Multibono'};
 
+  /// La fecha máxima aplica a todo lo que propone partidos.
+  static const _fechaTabs = {'Comparador', ..._promoTabs};
+
   Widget _screen() => switch (_sel) {
         0 => const CuotasScreen(),
         1 => const ComparadorScreen(),
@@ -50,6 +53,7 @@ class _AppShellState extends State<AppShell> {
     final state = AppScope.of(context);
     final p = Theme.of(context).extension<AppPalette>()!;
     final promoAplica = _promoTabs.contains(_items[_sel].label);
+    final fechaAplica = _fechaTabs.contains(_items[_sel].label);
 
     return Scaffold(
       appBar: AppBar(
@@ -88,7 +92,9 @@ class _AppShellState extends State<AppShell> {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      AppSidebar(selected: _sel, onSelect: _select, items: _items, mostrarPromo: promoAplica),
+                      AppSidebar(selected: _sel, onSelect: _select, items: _items,
+                          mostrarPromo: promoAplica,
+                          mostrarFecha: fechaAplica),
                       VerticalDivider(width: 1, color: p.line),
                       Expanded(child: _screen()),
                     ],
@@ -98,6 +104,13 @@ class _AppShellState extends State<AppShell> {
                   children: [
                     TopNav(selected: _sel, onSelect: _select, items: _items),
                     Divider(height: 1, color: p.line),
+                    if (fechaAplica) ...[
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: FechaControls(),
+                      ),
+                      Divider(height: 1, color: p.line),
+                    ],
                     if (promoAplica) ...[
                       ExpansionTile(
                         title: const Text('Filtro promo · ventaja de 2 goles',

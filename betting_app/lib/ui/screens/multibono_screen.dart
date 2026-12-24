@@ -50,7 +50,7 @@ class _MultibonoScreenState extends State<MultibonoScreen> {
     if (valido && bonos.map((b) => normalizar(b.casa)).toSet().length != bonos.length) {
       valido = false;
     }
-    final ops = valido ? evaluarMultibono(state.partidos, bonos, promo: state.filtroPromo) : <OpcionMulti>[];
+    final ops = valido ? evaluarMultibono(state.partidosEnPlazo, bonos, promo: state.filtroPromo) : <OpcionMulti>[];
 
     return ListView(padding: const EdgeInsets.all(18), children: [
       screenTitle(context, 'Multibono',

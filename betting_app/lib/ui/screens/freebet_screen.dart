@@ -37,7 +37,7 @@ class _FreebetScreenState extends State<FreebetScreen> {
     final F = parseDec(importe.text);
     final valido = F != null && F > Decimal.fromInt(0) && sel != null;
     final jugadas = valido
-        ? freebetJugadas(state.partidos,
+        ? freebetJugadas(state.partidosEnPlazo,
             casaBono: sel,
             importe: F,
             cuotaMin: parseDec(minC.text),

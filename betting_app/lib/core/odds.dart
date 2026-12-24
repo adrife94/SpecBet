@@ -126,6 +126,18 @@ List<Partido> parsearFormatoA(String texto) {
   return partidos;
 }
 
+/// Partidos que se juegan como muy tarde el día [fechaMax] (incluido). Sin
+/// fecha máxima, todos. Con ella, los partidos sin fecha legible se descartan:
+/// no se puede garantizar que entren en el plazo de un bono.
+List<Partido> filtrarPorFecha(List<Partido> partidos, DateTime? fechaMax) {
+  if (fechaMax == null) return partidos;
+  final limite = DateTime(fechaMax.year, fechaMax.month, fechaMax.day + 1);
+  return partidos.where((p) {
+    final fecha = DateTime.tryParse(p.fecha ?? '')?.toLocal();
+    return fecha != null && fecha.isBefore(limite);
+  }).toList();
+}
+
 /// Mejor cuota de un resultado en un partido, opcionalmente restringida a un
 /// conjunto de casas (`soloEn`) o excluyendo otras (`excluir`); los conjuntos van
 /// con claves ya normalizadas. Ante empate, la primera por orden de entrada.

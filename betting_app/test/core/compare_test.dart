@@ -69,6 +69,17 @@ void main() {
     }
   });
 
+  test('filtrarPorFecha incluye el día límite y descarta partidos sin fecha', () {
+    final partidos = [
+      Partido('antes', '2026-09-08T16:45', []),
+      Partido('mismo día', '2026-09-09T23:59', []),
+      Partido('después', '2026-09-10T00:00', []),
+      Partido('sin fecha', null, []),
+    ];
+    expect(filtrarPorFecha(partidos, null), partidos);
+    expect(filtrarPorFecha(partidos, DateTime(2026, 9, 9)).map((p) => p.nombre), ['antes', 'mismo día']);
+  });
+
   test('parseFormatoA (forma canónica) y verificarDuplicados', () {
     final json = '''
     {"version":1,"partidos":[
