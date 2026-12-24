@@ -61,13 +61,24 @@ class Partido {
   }
 }
 
+/// Recorta el texto que un asistente añade alrededor del JSON ("Aquí
+/// tienes:", ```, notas finales). Si ya empieza como JSON, no lo toca.
+String _extraerJson(String texto) {
+  final limpio = texto.trim();
+  if (limpio.startsWith('[') || limpio.startsWith('{')) return limpio;
+  final inicio = limpio.indexOf(RegExp(r'\[\s*\{'));
+  final fin = limpio.lastIndexOf(']');
+  if (inicio < 0 || fin < inicio) return limpio;
+  return limpio.substring(inicio, fin + 1);
+}
+
 /// Carga el Formato A desde un texto JSON. Acepta la forma canónica
 /// (`cuotas` como lista de `{casa, "1","X","2"}`) y la forma por objeto
 /// (`cuotas: {casa: {"1","X","2"}}`). Lanza [ErrorDatos] si no es válido.
 List<Partido> parsearFormatoA(String texto) {
   Object? datos;
   try {
-    datos = jsonDecode(texto);
+    datos = jsonDecode(_extraerJson(texto));
   } catch (e) {
     throw ErrorDatos('El texto no es JSON válido: $e');
   }

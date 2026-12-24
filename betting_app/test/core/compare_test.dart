@@ -58,6 +58,17 @@ void main() {
     expect(orden, ['Alto', 'Bajo', 'Incompleto']);
   });
 
+  test('parsearFormatoA ignora el texto que rodea al JSON', () {
+    const json = '[{"partido": "A vs B", "cuotas": [{"casa": "X", "1": 2.0}]}]';
+    for (final texto in [
+      'Aquí tienes [2 casas]:\n\n$json',
+      'Aquí tienes:\n```json\n$json\n```\nAvísame si falta algo.',
+      '```json\n$json\n```',
+    ]) {
+      expect(parsearFormatoA(texto).single.nombre, 'A vs B');
+    }
+  });
+
   test('parseFormatoA (forma canónica) y verificarDuplicados', () {
     final json = '''
     {"version":1,"partidos":[

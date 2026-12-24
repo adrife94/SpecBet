@@ -7,30 +7,42 @@ import '../../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/form_bits.dart';
 
-/// Prompt para pegar en el navegador de Claude (en la página de cuotas) y
-/// obtener el JSON en Formato A que espera el importador.
-const _promptCuotas = '''Estás viendo una página con cuotas de apuestas 1X2. Extrae TODOS los partidos visibles y devuélveme SOLO un JSON válido (sin texto alrededor, sin ```), con esta estructura exacta:
+/// Prompt para pegar en el navegador de Claude, con las webs de cuotas en su
+/// grupo de pestañas, y obtener el JSON en Formato A que espera el importador.
+const _promptCuotas = '''En el grupo de pestañas tienes abiertas varias casas de apuestas con cuotas 1X2. Quiero las cuotas de TODAS, no solo de la pestaña que se ve ahora.
 
+Pasos:
+1. Lista todas las pestañas del grupo.
+2. Entra en cada una, una por una, y baja hasta el final para que carguen todos los partidos. No hagas apuestas ni inicies sesión.
+3. Cuando las hayas recorrido todas, junta los resultados en un único JSON.
+
+Tu respuesta final debe ser SOLO un bloque de código json, sin ningún texto antes ni después, con esta estructura exacta:
+
+```json
 [
   {
     "partido": "Local vs Visitante",
     "fecha": "2026-09-12T21:00",
     "cuotas": [
-      {"casa": "Bet365", "1": 2.35, "X": 3.15, "2": 3.50}
+      {"casa": "Bet365", "1": 2.35, "X": 3.15, "2": 3.50},
+      {"casa": "Codere", "1": 2.30, "X": 3.20, "2": 3.40}
     ]
   }
 ]
+```
 
 Reglas:
 - "1" = victoria local, "X" = empate, "2" = victoria visitante.
 - Usa punto decimal (2.35, no 2,35). Si una cuota no aparece, pon null.
-- Incluye todas las casas que veas para cada partido.
-- No inventes cuotas: copia solo las que estén en la página.''';
+- Cada partido va en UNA sola entrada con una cuota por casa, aunque las webs escriban los equipos de forma distinta: usa siempre el mismo nombre.
+- Si no se ve la fecha, pon null.
+- Si no puedes leer alguna pestaña, déjala fuera y no inventes cuotas.''';
 
 /// Prompt para pegar en la app de Claude junto a capturas de las webs de
 /// cuotas. El usuario indica al final la casa de cada captura.
-const _promptCapturas = '''Te adjunto capturas de pantalla de webs de apuestas con cuotas 1X2. Extrae TODOS los partidos visibles en las capturas y devuélveme SOLO un JSON válido (sin texto alrededor, sin ```), con esta estructura exacta:
+const _promptCapturas = '''Te adjunto capturas de pantalla de webs de apuestas con cuotas 1X2. Extrae TODOS los partidos visibles en las capturas y devuélveme SOLO un bloque de código json, sin ningún texto antes ni después, con esta estructura exacta:
 
+```json
 [
   {
     "partido": "Local vs Visitante",
@@ -40,6 +52,7 @@ const _promptCapturas = '''Te adjunto capturas de pantalla de webs de apuestas c
     ]
   }
 ]
+```
 
 Reglas:
 - "1" = victoria local, "X" = empate, "2" = victoria visitante.
@@ -173,7 +186,7 @@ class CuotasScreen extends StatelessWidget {
                   Text(
                       capturas
                           ? '1. Copia este prompt, pégalo en la app de Claude, adjunta las capturas y completa la casa de cada una:'
-                          : '1. Copia este prompt y pégalo en el navegador de Claude, en la página de cuotas:',
+                          : '1. Abre las casas en el grupo de pestañas de Claude, copia este prompt y pégalo en su navegador:',
                       style: TextStyle(fontSize: 12.5, color: p.ink2)),
                   const SizedBox(height: 8),
                   Container(
