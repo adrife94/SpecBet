@@ -15,6 +15,9 @@ class AppState extends ChangeNotifier {
   /// Último día admitido para los partidos (fecha límite de un bono).
   DateTime? fechaMax;
 
+  /// Nombre del único partido que se quiere ver, o `null` para verlos todos.
+  String? partidoElegido;
+
   String inversion = '200';
   String archivo = 'ejemplo.json';
   String sello = 'datos de ejemplo';
@@ -24,8 +27,15 @@ class AppState extends ChangeNotifier {
   FiltroPromo? get filtroPromo =>
       (promoOn && promoCasas.isNotEmpty) ? FiltroPromo(promoCasas.map(normalizar).toSet()) : null;
 
-  /// Partidos que ven las herramientas: los que entran en [fechaMax].
-  List<Partido> get partidosEnPlazo => filtrarPorFecha(partidos, fechaMax);
+  /// Todos los partidos, o solo el [partidoElegido].
+  List<Partido> get partidosElegidos => _soloElegido(partidos);
+
+  /// Partidos que ven las herramientas: los que entran en [fechaMax] y, si hay
+  /// uno elegido, solo ese.
+  List<Partido> get partidosEnPlazo => _soloElegido(filtrarPorFecha(partidos, fechaMax));
+
+  List<Partido> _soloElegido(List<Partido> ps) =>
+      partidoElegido == null ? ps : ps.where((p) => p.nombre == partidoElegido).toList();
 
   /// Casas presentes, en orden de primera aparición.
   List<String> get casas {
@@ -59,6 +69,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void elegirPartido(String? nombre) {
+    partidoElegido = nombre;
+    notifyListeners();
+  }
+
   void setInversion(String v) {
     inversion = v;
     notifyListeners();
@@ -75,6 +90,7 @@ class AppState extends ChangeNotifier {
     final ps = parsearFormatoA(texto);
     verificarDuplicados(ps);
     partidos = ps;
+    partidoElegido = null;
     final t = DateTime.now();
     archivo = 'pegado.json';
     sello = 'importadas ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';

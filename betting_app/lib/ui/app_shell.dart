@@ -38,6 +38,9 @@ class _AppShellState extends State<AppShell> {
   /// La fecha máxima aplica a todo lo que propone partidos.
   static const _fechaTabs = {'Comparador', ..._promoTabs};
 
+  /// El partido elegido aplica además a la tabla de cuotas.
+  static const _partidoTabs = {'Cuotas', ..._fechaTabs};
+
   Widget _screen() => switch (_sel) {
         0 => const CuotasScreen(),
         1 => const ComparadorScreen(),
@@ -54,6 +57,7 @@ class _AppShellState extends State<AppShell> {
     final p = Theme.of(context).extension<AppPalette>()!;
     final promoAplica = _promoTabs.contains(_items[_sel].label);
     final fechaAplica = _fechaTabs.contains(_items[_sel].label);
+    final partidoAplica = _partidoTabs.contains(_items[_sel].label);
 
     return Scaffold(
       appBar: AppBar(
@@ -94,7 +98,8 @@ class _AppShellState extends State<AppShell> {
                     children: [
                       AppSidebar(selected: _sel, onSelect: _select, items: _items,
                           mostrarPromo: promoAplica,
-                          mostrarFecha: fechaAplica),
+                          mostrarFecha: fechaAplica,
+                          mostrarPartido: partidoAplica),
                       VerticalDivider(width: 1, color: p.line),
                       Expanded(child: _screen()),
                     ],
@@ -104,6 +109,13 @@ class _AppShellState extends State<AppShell> {
                   children: [
                     TopNav(selected: _sel, onSelect: _select, items: _items),
                     Divider(height: 1, color: p.line),
+                    if (partidoAplica) ...[
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: PartidoControls(),
+                      ),
+                      Divider(height: 1, color: p.line),
+                    ],
                     if (fechaAplica) ...[
                       const Padding(
                         padding: EdgeInsets.fromLTRB(16, 8, 16, 8),

@@ -57,4 +57,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Cancelar'), findsOneWidget);
   });
+
+  testWidgets('elegir un partido oculta el resto', (tester) async {
+    tester.view.physicalSize = const Size(1400, 10000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const BettingApp());
+    final state = AppScope.of(tester.element(find.byType(PartidoControls)));
+    state.elegirPartido('Lille vs Real Betis');
+    await tester.pumpAndSettle();
+    expect(find.text('Como vs RB Leipzig'), findsNothing);
+
+    await tester.tap(find.text('Comparador').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Como vs RB Leipzig'), findsNothing);
+    expect(state.partidosEnPlazo.single.nombre, 'Lille vs Real Betis');
+
+    state.elegirPartido(null);
+    await tester.pumpAndSettle();
+    expect(find.text('Como vs RB Leipzig'), findsOneWidget);
+  });
 }

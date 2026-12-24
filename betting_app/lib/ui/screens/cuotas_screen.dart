@@ -120,7 +120,7 @@ class CuotasScreen extends StatelessWidget {
                 for (final c in casas) DataColumn(label: Text(c)),
               ],
               rows: [
-                for (final partido in state.partidos)
+                for (final partido in state.partidosElegidos)
                   DataRow(cells: [
                     DataCell(Column(
                       mainAxisAlignment: MainAxisAlignment.center,

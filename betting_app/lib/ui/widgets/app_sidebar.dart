@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/odds.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
 
@@ -13,13 +14,15 @@ class AppSidebar extends StatelessWidget {
   final List<NavItem> items;
   final bool mostrarPromo;
   final bool mostrarFecha;
+  final bool mostrarPartido;
   const AppSidebar(
       {super.key,
       required this.selected,
       required this.onSelect,
       required this.items,
       this.mostrarPromo = true,
-      this.mostrarFecha = true});
+      this.mostrarFecha = true,
+      this.mostrarPartido = true});
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +37,18 @@ class AppSidebar extends StatelessWidget {
           children: [
             for (var i = 0; i < items.length; i++)
               _NavButton(item: items[i], on: i == selected, onTap: () => onSelect(i)),
+            if (mostrarPartido) ...[
+              const SizedBox(height: 16),
+              Container(
+                decoration: BoxDecoration(
+                  color: p.panel2,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: p.line),
+                ),
+                padding: const EdgeInsets.all(12),
+                child: const PartidoControls(),
+              ),
+            ],
             if (mostrarFecha) ...[
               const SizedBox(height: 16),
               Container(
@@ -134,6 +149,37 @@ class _NavButton extends StatelessWidget {
   }
 }
 
+/// Desplegable para quedarse con un solo partido. Reutilizable en la barra
+/// lateral (ancho) y encima de la pantalla (móvil).
+class PartidoControls extends StatelessWidget {
+  const PartidoControls({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Partido', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        DropdownButton<String?>(
+          value: state.partidoElegido,
+          isExpanded: true,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5),
+          onChanged: state.elegirPartido,
+          items: [
+            const DropdownMenuItem(value: null, child: Text('Todos los partidos')),
+            for (final partido in state.partidos)
+              DropdownMenuItem(
+                value: partido.nombre,
+                child: Text(partido.nombre, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 /// Selector de fecha máxima de los partidos. Reutilizable en la barra lateral
 /// (ancho) y encima de la pantalla (móvil).
 class FechaControls extends StatelessWidget {
@@ -144,7 +190,7 @@ class FechaControls extends StatelessWidget {
     final state = AppScope.of(context);
     final p = Theme.of(context).extension<AppPalette>()!;
     final max = state.fechaMax;
-    final ocultos = state.partidos.length - state.partidosEnPlazo.length;
+    final ocultos = state.partidos.length - filtrarPorFecha(state.partidos, max).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -28,6 +28,7 @@ void main() {
     // el filtro promo solo está en las calculadoras: ve a Surebet y enciéndelo.
     await tester.tap(find.text('Surebet').first);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(Switch));
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     for (final t in ['Comparador', 'Surebet', 'Freebet', 'Bono', 'Multibono', 'Cuotas']) {
