@@ -64,7 +64,7 @@ OpcionMulti calcularOpcionMulti(
   final patas = <PataMulti>[];
   var dineroReal = cero;
   var totalBono = cero;
-  for (final r in resultados) {
+  for (final r in asignacion.keys) {
     final anclado = asignacion[r];
     Decimal falta;
     if (anclado != null) {
@@ -100,12 +100,14 @@ OpcionMulti? opcionDePartidoMulti(Partido p, List<Bono> bonos, {FiltroPromo? pro
   final casasPromo = promo?.casas.difference(casasBono);
 
   OpcionMulti? mejor;
-  for (final perm in _perms([0, 1, 2], bonos.length)) {
-    final asignacion = <String, Anclado?>{for (final r in resultados) r: null};
+  // Con más bonos que resultados (3 bonos sin empate) no hay asignación posible.
+  final indices = List.generate(p.mercado.length, (i) => i);
+  for (final perm in _perms(indices, bonos.length)) {
+    final asignacion = <String, Anclado?>{for (final r in p.mercado) r: null};
     var valida = true;
     for (var i = 0; i < bonos.length; i++) {
       final b = bonos[i];
-      final r = resultados[perm[i]];
+      final r = p.mercado[perm[i]];
       final cuota = p.casa(b.casa)![r];
       if (cuota == null || cuota < b.cuotaMinima) {
         valida = false;
@@ -121,13 +123,13 @@ OpcionMulti? opcionDePartidoMulti(Partido p, List<Bono> bonos, {FiltroPromo? pro
         .reduce((x, y) => y > x ? y : x);
     final rellenos = <String, ({Decimal cuota, String casa, bool promo})>{};
     var cubrible = true;
-    for (final r in resultados) {
+    for (final r in p.mercado) {
       final anclado = asignacion[r];
       final falta = anclado == null ? retorno : retorno - anclado.bono.importe * anclado.cuota;
       if (falta > cero) {
         ({Decimal cuota, String casa})? cob;
         var esPromo = false;
-        if (casasPromo != null && casasPromo.isNotEmpty && (r == '1' || r == '2')) {
+        if (casasPromo != null && casasPromo.isNotEmpty && p.tieneEmpate && (r == '1' || r == '2')) {
           final pos = mejorCuota(p, r, soloEn: casasPromo);
           if (pos != null) {
             cob = pos;

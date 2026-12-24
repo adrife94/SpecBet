@@ -9,7 +9,7 @@ import '../widgets/form_bits.dart';
 
 /// Prompt para pegar en el navegador de Claude, con las webs de cuotas en su
 /// grupo de pestañas, y obtener el JSON en Formato A que espera el importador.
-const _promptCuotas = '''En el grupo de pestañas tienes abiertas varias casas de apuestas con cuotas 1X2. Quiero las cuotas de TODAS, no solo de la pestaña que se ve ahora.
+const _promptCuotas = '''En el grupo de pestañas tienes abiertas varias casas de apuestas con cuotas 1X2 (o de ganador, si el deporte no tiene empate). Quiero las cuotas de TODAS, no solo de la pestaña que se ve ahora.
 
 Pasos:
 1. Lista todas las pestañas del grupo.
@@ -33,6 +33,7 @@ Tu respuesta final debe ser SOLO un bloque de código json, sin ningún texto an
 
 Reglas:
 - "1" = victoria local, "X" = empate, "2" = victoria visitante.
+- En deportes sin empate (baloncesto, tenis...), omite la clave "X" (no la pongas como null) y usa el mercado de ganador del partido, prórroga incluida: {"casa": "Bet365", "1": 1.80, "2": 2.05}.
 - Usa punto decimal (2.35, no 2,35). Si una cuota no aparece, pon null.
 - Cada partido va en UNA sola entrada con una cuota por casa, aunque las webs escriban los equipos de forma distinta: usa siempre el mismo nombre.
 - Si no se ve la fecha, pon null.
@@ -40,7 +41,7 @@ Reglas:
 
 /// Prompt para pegar en la app de Claude junto a capturas de las webs de
 /// cuotas. El usuario indica al final la casa de cada captura.
-const _promptCapturas = '''Te adjunto capturas de pantalla de webs de apuestas con cuotas 1X2. Extrae TODOS los partidos visibles en las capturas y devuélveme SOLO un bloque de código json, sin ningún texto antes ni después, con esta estructura exacta:
+const _promptCapturas = '''Te adjunto capturas de pantalla de webs de apuestas con cuotas 1X2 (o de ganador, si el deporte no tiene empate). Extrae TODOS los partidos visibles en las capturas y devuélveme SOLO un bloque de código json, sin ningún texto antes ni después, con esta estructura exacta:
 
 ```json
 [
@@ -56,6 +57,7 @@ const _promptCapturas = '''Te adjunto capturas de pantalla de webs de apuestas c
 
 Reglas:
 - "1" = victoria local, "X" = empate, "2" = victoria visitante.
+- En deportes sin empate (baloncesto, tenis...), omite la clave "X" (no la pongas como null) y usa el mercado de ganador del partido, prórroga incluida: {"casa": "Bet365", "1": 1.80, "2": 2.05}.
 - Usa punto decimal (2.35, no 2,35). Si una cuota no aparece o no se lee con claridad, pon null.
 - La casa de cada captura es la que indico abajo. Si no la indico, usa el nombre que se vea en la captura; si no se ve, pon "Casa N" (N = número de captura).
 - Si el mismo partido aparece en varias capturas, júntalo en UNA sola entrada con una cuota por casa y el mismo nombre de partido.
@@ -130,7 +132,7 @@ class CuotasScreen extends StatelessWidget {
                         Text(partido.fecha ?? 'sin fecha', style: mono.copyWith(fontSize: 10.5, color: p.ink3)),
                       ],
                     )),
-                    for (final c in casas) DataCell(_trio(partido.casa(c), p)),
+                    for (final c in casas) DataCell(_celdaCuotas(partido, partido.casa(c))),
                   ]),
               ],
             ),
@@ -141,10 +143,10 @@ class CuotasScreen extends StatelessWidget {
     );
   }
 
-  Widget _trio(CuotaCasa? c, AppPalette p) {
-    String s(String r) => cuotaStr(c?[r]);
-    return Text('${s('1')} / ${s('X')} / ${s('2')}', style: mono.copyWith(fontSize: 12));
-  }
+  Widget _celdaCuotas(Partido partido, CuotaCasa? c) => Text(
+        partido.mercado.map((r) => cuotaStr(c?[r])).join(' / '),
+        style: mono.copyWith(fontSize: 12),
+      );
 
   Widget _badge(AppPalette p, String label, String value) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),

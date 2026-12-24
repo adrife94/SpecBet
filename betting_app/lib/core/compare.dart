@@ -13,11 +13,11 @@ class MejorCuota {
   MejorCuota(this.cuota, this.casas);
 }
 
-/// Mejor cuota de cada resultado 1/X/2 entre las casas del partido. Ante empate,
+/// Mejor cuota de cada resultado del partido entre las casas del partido. Ante empate,
 /// las casas se listan en su orden de entrada. `null` si ningún dato válido.
 Map<String, MejorCuota?> mejoresDePartido(Partido p) {
   final res = <String, MejorCuota?>{};
-  for (final r in resultados) {
+  for (final r in p.mercado) {
     Decimal? tope;
     final casas = <String>[];
     for (final c in p.casas) {
@@ -40,20 +40,20 @@ Map<String, MejorCuota?> mejoresDePartido(Partido p) {
 /// Un partido es incompleto si a algún resultado le falta cuota válida en toda
 /// casa, o si menos de dos casas distintas aportan alguna cuota válida.
 bool esIncompleto(Partido p, Map<String, MejorCuota?> mejores) {
-  if (resultados.any((r) => mejores[r] == null)) return true;
+  if (p.mercado.any((r) => mejores[r] == null)) return true;
   final casas = <String>{};
   for (final c in p.casas) {
-    if (resultados.any((r) => c[r] != null)) casas.add(normalizar(c.casa));
+    if (p.mercado.any((r) => c[r] != null)) casas.add(normalizar(c.casa));
   }
   return casas.length < 2;
 }
 
-/// % de pago = 100 / (1/mejor_1 + 1/mejor_X + 1/mejor_2). Sin redondear.
+/// % de pago = 100 / Σ(1/mejor_r) sobre los resultados del partido. Sin redondear.
 /// `null` si falta la mejor cuota de algún resultado.
 Decimal? payout(Map<String, MejorCuota?> mejores) {
-  if (resultados.any((r) => mejores[r] == null)) return null;
+  if (mejores.values.any((m) => m == null)) return null;
   var inversa = cero;
-  for (final r in resultados) {
+  for (final r in mejores.keys) {
     inversa += div(uno, mejores[r]!.cuota);
   }
   return div(cien, inversa);

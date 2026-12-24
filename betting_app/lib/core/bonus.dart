@@ -42,20 +42,20 @@ List<OpcionBonus> _opcionesDePartido(
   if (entrada == null) return const [];
   final excl = {normalizar(casaBono)};
   final out = <OpcionBonus>[];
-  for (final r in resultados) {
+  for (final r in p.mercado) {
     final cuota = entrada[r];
     if (cuota == null || cuota < cuotaMinima) continue;
     final retorno = importe * cuota; // R
     final coberturas = <CoberturaBonus>[];
     var totalCob = cero;
     var cubrible = true;
-    for (final otro in resultados) {
+    for (final otro in p.mercado) {
       if (otro == r) continue;
       // Con promo, la cobertura de una pata de ganar (1/2) va a la mejor casa de
       // la promo distinta de la del bono (RF-21); si no la cotiza, la normal.
       ({Decimal cuota, String casa})? cob;
       var esPromo = false;
-      if (promo != null && (otro == '1' || otro == '2')) {
+      if (promo != null && p.tieneEmpate && (otro == '1' || otro == '2')) {
         final pos = posicionPromoCobertura(p, otro, promo, casaBono);
         if (pos != null) {
           cob = pos;

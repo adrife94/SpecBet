@@ -48,13 +48,13 @@ Jugada? _jugadaParaResultado(
   final retorno = importe * (cuotaGratis - uno); // R = F·(a−1)
   final patas = [PataFreebet('gratis', resultadoGratis, importe, cuotaGratis, entradaBono.casa)];
   var invCobertura = cero;
-  for (final r in resultados) {
+  for (final r in p.mercado) {
     if (r == resultadoGratis) continue;
     // Con promo, la cobertura de una pata de ganar (1/2) se coloca en la mejor
     // casa de la promo distinta de la del bono (RF-20); si no la cotiza, normal.
     ({Decimal cuota, String casa})? cob;
     var esPromo = false;
-    if (promo != null && (r == '1' || r == '2')) {
+    if (promo != null && p.tieneEmpate && (r == '1' || r == '2')) {
       final pos = posicionPromoCobertura(p, r, promo, casaBono);
       if (pos != null) {
         cob = pos;
@@ -82,7 +82,7 @@ Jugada? mejorJugada(
   String? resultadoFijo,
   FiltroPromo? promo,
 }) {
-  final rs = resultadoFijo != null ? [resultadoFijo] : resultados;
+  final rs = resultadoFijo != null ? [resultadoFijo] : p.mercado;
   // El resultado gratis se elige sin promo (por valor base); luego, si hay
   // filtro, se recalcula esa jugada reposicionando las coberturas de ganar.
   Jugada? mejor;

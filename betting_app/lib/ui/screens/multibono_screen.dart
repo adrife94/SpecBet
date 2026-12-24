@@ -92,6 +92,10 @@ class _MultibonoScreenState extends State<MultibonoScreen> {
         ),
       ),
       const SizedBox(height: 14),
+      if (valido && bonos.length > 2 && state.partidosEnPlazo.any((p) => !p.tieneEmpate)) ...[
+        avisoBox(context, 'Los partidos sin empate solo admiten 2 bonos: con 3 no aparecen.'),
+        const SizedBox(height: 12),
+      ],
       if (!valido)
         avisoBox(context, 'Rellena 2–3 bonos en casas distintas, con importe > 0 y cuota mínima > 1.')
       else if (ops.isEmpty)

@@ -3,7 +3,7 @@
 🌐 **Web:** https://specbet.netlify.app/ (acceso privado — solo miembros del equipo)
 
 Frontend gráfico multiplataforma de **SpecBet**: calculadora de decisiones de
-apuestas deportivas 1X2 construida con **Spec-Driven Development (SDD)**. Es el
+apuestas deportivas (1X2 y mercados sin empate) construida con **Spec-Driven Development (SDD)**. Es el
 mismo dominio que la [CLI en Python](../bets/) (comparador, surebet, freebet,
 bonos y multibono), con una interfaz visual. No apuesta ni consulta cuotas en
 vivo: tú introduces las cuotas y la app hace los cálculos.
@@ -33,6 +33,21 @@ un botón para marcarlas como verificadas.
   `double` (principio nº 8 de la constitución del proyecto).
 - **Responsive.** Barra lateral en pantallas anchas (≥ 760 px) y navegación
   superior en móvil.
+
+### Deportes sin empate
+
+En baloncesto, tenis, etc. se omite la clave `"X"`:
+
+```json
+[{"partido": "A vs B", "cuotas": [
+  {"casa": "Bet365", "1": 1.80, "2": 2.05},
+  {"casa": "Codere", "1": 1.75, "2": 2.15}
+]}]
+```
+
+Un partido es de 2 resultados si ninguna casa trae `"X"`. Con `"X": null` sigue
+siendo 1X2 con un hueco. El filtro de promo no se aplica a estos partidos, y en
+Multibono admiten como máximo 2 bonos. La CLI de Python sigue siendo solo 1X2.
 
 ## Cómo ejecutar
 

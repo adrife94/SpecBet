@@ -18,19 +18,19 @@ class GuiaScreen extends StatelessWidget {
       icon: Icons.leaderboard_outlined,
       title: 'Comparador',
       body: 'Ordena los partidos por % de pago y resalta la mejor cuota de cada '
-          'resultado (1/X/2). Los partidos con cuotas incompletas quedan al final.',
+          'resultado (1/X/2, o 1/2 sin empate). Los partidos con cuotas incompletas quedan al final.',
     ),
     (
       icon: Icons.balance_outlined,
       title: 'Surebet',
-      body: 'Reparte tu inversión entre 1/X/2 con la mejor cuota de cada resultado, '
+      body: 'Reparte tu inversión entre los resultados con la mejor cuota de cada resultado, '
           'igualando el retorno. Si el % de pago supera el 100 %, hay beneficio seguro.',
     ),
     (
       icon: Icons.card_giftcard_outlined,
       title: 'Freebet',
       body: 'Convierte una apuesta gratis en dinero: la apuesta del bono '
-          'más dos coberturas igualadas. Muestra el valor extraído y la conversión.',
+          'más coberturas igualadas. Muestra el valor extraído y la conversión.',
     ),
     (
       icon: Icons.savings_outlined,
@@ -67,7 +67,7 @@ class GuiaScreen extends StatelessWidget {
         context,
         note: 'Todo el cálculo es local: nada de lo que pegues o introduzcas sale de este dispositivo.',
         child: Text(
-          'SpecBet es una calculadora de apuestas de valor sobre mercados 1X2. '
+          'SpecBet es una calculadora de apuestas de valor sobre mercados 1X2 y de 2 resultados (sin empate). '
           'Tú aportas las cuotas (importándolas en la pestaña Cuotas) y la app calcula '
           'los repartos: apuestas seguras, aprovechamiento de freebets y bonos, y multibono.',
           style: TextStyle(fontSize: 13, color: p.ink2, height: 1.4),
@@ -89,7 +89,7 @@ class GuiaScreen extends StatelessWidget {
         'Interruptor global (barra lateral, o desplegable superior en móvil) para las promociones de tipo '
             '«ventaja de 2 goles». Marca las casas que la ofrezcan y actívalo: en Surebet, Freebet, Bono y '
             'Multibono, las apuestas a ganar (1 y 2) se colocan en esas casas dentro de cada tarjeta, '
-            'marcadas con 🎯. El reparto se recalcula (verás el coste frente a la mejor cuota) y, si salta '
+            'marcadas con 🎯. No se aplica a partidos sin empate. El reparto se recalcula (verás el coste frente a la mejor cuota) y, si salta '
             'la promo, cobrarías el windfall extra.',
       ),
       pieAviso(context),

@@ -5,7 +5,7 @@ import 'money.dart';
 import 'odds.dart';
 import 'promo.dart';
 
-/// Reparto de una inversión entre 1/X/2 igualando el retorno (surebet).
+/// Reparto de una inversión entre los resultados (1/X/2 o 1/2) igualando el retorno (surebet).
 /// Port de `core.repartir_partido` / `repartir`.
 
 class PataReparto {
@@ -36,16 +36,17 @@ class Reparto {
 /// Reparte la inversión igualando el retorno. Si [promo] no es `null`, las patas
 /// de ganar (1 y 2) se cogen de la mejor casa de la promo (RF-6/RF-8/RF-19); si
 /// ninguna casa de la promo cotiza una de ellas, se deja su mejor cuota normal
-/// (RF-10). La X nunca se restringe (RF-7).
+/// (RF-10). La X nunca se restringe (RF-7). La promo es de fútbol: en partidos
+/// sin empate no se aplica.
 Reparto repartirPartido(Partido p, Decimal inversion, {FiltroPromo? promo}) {
   final mejores = mejoresDePartido(p);
   if (esIncompleto(p, mejores)) {
     return Reparto(p.nombre, true, false, payout(mejores), inversion, null, null, null);
   }
   // Cuota efectiva por resultado: con promo, 1 y 2 se posicionan en su casa.
-  final efectivas = <String, MejorCuota>{for (final r in resultados) r: mejores[r]!};
+  final efectivas = <String, MejorCuota>{for (final r in p.mercado) r: mejores[r]!};
   final reposicionadas = <String>{};
-  if (promo != null) {
+  if (promo != null && p.tieneEmpate) {
     for (final r in const ['1', '2']) {
       final pos = mejorCuota(p, r, soloEn: promo.casas);
       if (pos != null) {
@@ -55,12 +56,12 @@ Reparto repartirPartido(Partido p, Decimal inversion, {FiltroPromo? promo}) {
     }
   }
   var inversa = cero;
-  for (final r in resultados) {
+  for (final r in p.mercado) {
     inversa += div(uno, efectivas[r]!.cuota);
   }
   final retorno = div(inversion, inversa);
   final patas = <String, PataReparto>{
-    for (final r in resultados)
+    for (final r in p.mercado)
       r: PataReparto(r, div(retorno, efectivas[r]!.cuota), efectivas[r]!.cuota, efectivas[r]!.casas,
           promo: reposicionadas.contains(r)),
   };

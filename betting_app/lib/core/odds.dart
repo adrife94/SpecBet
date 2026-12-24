@@ -9,6 +9,9 @@ import 'money.dart';
 
 const resultados = ['1', 'X', '2'];
 
+/// Mercado sin empate (baloncesto, tenis...): solo dos resultados.
+const resultadosSinEmpate = ['1', '2'];
+
 /// El archivo/entrada no es válido o su estructura no es la esperada.
 class ErrorDatos implements Exception {
   final String mensaje;
@@ -36,7 +39,8 @@ Decimal? cuotaValida(Object? v) {
   return d > uno ? d : null;
 }
 
-/// Cuotas 1/X/2 de una casa en un partido. Un resultado ausente es `null`.
+/// Cuotas de una casa en un partido (1/X/2, o 1/2 si no hay empate). Un
+/// resultado sin cuota es `null`.
 class CuotaCasa {
   final String casa;
   final Map<String, Decimal?> cuotas;
@@ -51,6 +55,13 @@ class Partido {
   final String? fecha;
   final List<CuotaCasa> casas;
   Partido(this.nombre, this.fecha, this.casas);
+
+  /// `false` si ninguna casa trae la clave "X". Una "X" presente pero nula es un
+  /// hueco de un partido 1X2, no un partido sin empate.
+  bool get tieneEmpate => casas.isEmpty || casas.any((c) => c.cuotas.containsKey('X'));
+
+  /// Resultados posibles de este partido.
+  List<String> get mercado => tieneEmpate ? resultados : resultadosSinEmpate;
 
   CuotaCasa? casa(String nombreCasa) {
     final clave = normalizar(nombreCasa);
@@ -72,9 +83,18 @@ String _extraerJson(String texto) {
   return limpio.substring(inicio, fin + 1);
 }
 
+/// Cuotas de una entrada del JSON. La "X" solo se incluye si viene la clave.
+Map<String, Decimal?> _leerCuotas(Map entrada) => {
+      '1': cuotaValida(entrada['1']),
+      if (entrada.containsKey('X') || entrada.containsKey('x'))
+        'X': cuotaValida(entrada['X'] ?? entrada['x']),
+      '2': cuotaValida(entrada['2']),
+    };
+
 /// Carga el Formato A desde un texto JSON. Acepta la forma canónica
 /// (`cuotas` como lista de `{casa, "1","X","2"}`) y la forma por objeto
-/// (`cuotas: {casa: {"1","X","2"}}`). Lanza [ErrorDatos] si no es válido.
+/// (`cuotas: {casa: {"1","X","2"}}`). En deportes sin empate se omite "X".
+/// Lanza [ErrorDatos] si no es válido.
 List<Partido> parsearFormatoA(String texto) {
   Object? datos;
   try {
@@ -108,14 +128,11 @@ List<Partido> parsearFormatoA(String texto) {
         if (casa is! String || casa.trim().isEmpty) {
           throw ErrorDatos("Una casa de '$nombre' no tiene nombre válido.");
         }
-        casas.add(CuotaCasa(casa, {for (final r in resultados) r: cuotaValida(e[r])}));
+        casas.add(CuotaCasa(casa, _leerCuotas(e)));
       }
     } else if (src is Map) {
       src.forEach((casa, c) {
-        final m = c is Map ? c : const {};
-        casas.add(CuotaCasa(casa.toString(), {
-          for (final r in resultados) r: cuotaValida(m[r] ?? (r == 'X' ? m['x'] : null)),
-        }));
+        casas.add(CuotaCasa(casa.toString(), _leerCuotas(c is Map ? c : const {})));
       });
     } else {
       throw ErrorDatos("El partido '$nombre' no tiene 'cuotas'.");

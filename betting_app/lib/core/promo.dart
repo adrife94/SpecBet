@@ -60,6 +60,7 @@ Decimal windfallPromo(PataPromo pata, Decimal importe) => importe * pata.cuota;
 
 /// Las tres opciones (asegurar 1 / 2 / ambos); la X nunca se restringe.
 PromoPartido opcionesPromo(Partido p, FiltroPromo filtro) {
+  if (!p.tieneEmpate) return PromoPartido(p.nombre, const [], const []);
   final p1 = posicionPromo(p, '1', filtro);
   final p2 = posicionPromo(p, '2', filtro);
   final opciones = <OpcionPromo>[];
@@ -90,10 +91,10 @@ PromoPartido opcionesPromo(Partido p, FiltroPromo filtro) {
   return mejorCuota(p, resultado, soloEn: casas);
 }
 
-/// % de pago a partir de las cuotas 1/X/2.
+/// % de pago a partir de las cuotas de cada resultado.
 Decimal payoutDeCuotas(Map<String, Decimal> cuotas) {
   var inversa = cero;
-  for (final r in resultados) {
+  for (final r in cuotas.keys) {
     inversa += div(uno, cuotas[r]!);
   }
   return div(cien, inversa);
@@ -102,8 +103,8 @@ Decimal payoutDeCuotas(Map<String, Decimal> cuotas) {
 /// % de pago sustituyendo las patas aseguradas por su cuota de promo. `null` si
 /// el partido está incompleto.
 Decimal? payoutAsegurado(Map<String, MejorCuota?> mejores, OpcionPromo opcion) {
-  if (resultados.any((r) => mejores[r] == null)) return null;
-  final cuotas = {for (final r in resultados) r: mejores[r]!.cuota};
+  if (mejores.values.any((m) => m == null)) return null;
+  final cuotas = {for (final r in mejores.keys) r: mejores[r]!.cuota};
   for (final pata in opcion.patas) {
     cuotas[pata.resultado] = pata.cuota;
   }

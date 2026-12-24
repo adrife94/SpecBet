@@ -33,13 +33,13 @@ class _SurebetScreenState extends State<SurebetScreen> {
 
     return ListView(padding: const EdgeInsets.all(18), children: [
       screenTitle(context, 'Surebet',
-          'Reparto de la inversión entre 1/X/2 con la mejor cuota de cada resultado.'),
+          'Reparto de la inversión entre los resultados con la mejor cuota de cada resultado.'),
       const SizedBox(height: 14),
       formCard(
         context,
         note: filtro != null
-            ? 'Filtro promo activo: las patas de ganar (1 y 2) se colocan en tus casas con promo.'
-            : 'El reparto iguala el retorno en los tres resultados.',
+            ? 'Filtro promo activo: las patas de ganar (1 y 2) se colocan en tus casas con promo (solo en partidos con empate).'
+            : 'El reparto iguala el retorno en todos los resultados.',
         child: labeledField(
           context,
           'Inversión (€)',
@@ -76,7 +76,7 @@ class _SurebetScreenState extends State<SurebetScreen> {
                           tono: r.surebet ? 'green' : 'red'),
                     ],
                     legs: [
-                      for (final k in ['1', 'X', '2'])
+                      for (final k in r.patas!.keys)
                         SlipLeg(
                           chip: k,
                           chipTono: r.patas![k]!.promo ? 'blue' : 'gray',

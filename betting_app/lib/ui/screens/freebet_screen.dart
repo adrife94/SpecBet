@@ -47,7 +47,7 @@ class _FreebetScreenState extends State<FreebetScreen> {
 
     return ListView(padding: const EdgeInsets.all(18), children: [
       screenTitle(context, 'Freebet',
-          'Convierte una apuesta gratis: la apuesta del bono + dos coberturas igualadas.'),
+          'Convierte una apuesta gratis: la apuesta del bono + coberturas igualadas en el resto de resultados.'),
       const SizedBox(height: 14),
       formCard(
         context,
