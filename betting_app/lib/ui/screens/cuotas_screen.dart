@@ -13,7 +13,7 @@ const _promptCuotas = '''En el grupo de pestañas tienes abiertas varias casas d
 
 Pasos:
 1. Lista todas las pestañas del grupo.
-2. Entra en cada una, una por una, y baja hasta el final para que carguen todos los partidos. No hagas apuestas ni inicies sesión.
+2. Entra en cada una, una por una, y baja hasta el final para que carguen todos los partidos de la liga. No hagas apuestas ni inicies sesión.
 3. Cuando las hayas recorrido todas, junta los resultados en un único JSON.
 
 Tu respuesta final debe ser SOLO un bloque de código json, sin ningún texto antes ni después, con esta estructura exacta:
@@ -32,16 +32,19 @@ Tu respuesta final debe ser SOLO un bloque de código json, sin ningún texto an
 ```
 
 Reglas:
+- Incluye SOLO los partidos de la liga que indico abajo. Descarta los de otras competiciones aunque salgan en la página (destacados, en directo, combinadas, banners, barras laterales). Si no la indico, usa la liga que está abierta en las pestañas. Si dudas de que un partido sea de esa liga, déjalo fuera.
 - "1" = victoria local, "X" = empate, "2" = victoria visitante.
 - En deportes sin empate (baloncesto, tenis...), omite la clave "X" (no la pongas como null) y usa el mercado de ganador del partido, prórroga incluida: {"casa": "Bet365", "1": 1.80, "2": 2.05}.
 - Usa punto decimal (2.35, no 2,35). Si una cuota no aparece, pon null.
 - Cada partido va en UNA sola entrada con una cuota por casa, aunque las webs escriban los equipos de forma distinta: usa siempre el mismo nombre.
 - Si no se ve la fecha, pon null.
-- Si no puedes leer alguna pestaña, déjala fuera y no inventes cuotas.''';
+- Si no puedes leer alguna pestaña, déjala fuera y no inventes cuotas.
+
+Liga: ''';
 
 /// Prompt para pegar en la app de Claude junto a capturas de las webs de
 /// cuotas. El usuario indica al final la casa de cada captura.
-const _promptCapturas = '''Te adjunto capturas de pantalla de webs de apuestas con cuotas 1X2 (o de ganador, si el deporte no tiene empate). Extrae TODOS los partidos visibles en las capturas y devuélveme SOLO un bloque de código json, sin ningún texto antes ni después, con esta estructura exacta:
+const _promptCapturas = '''Te adjunto capturas de pantalla de webs de apuestas con cuotas 1X2 (o de ganador, si el deporte no tiene empate). Extrae los partidos de UNA sola liga, la que indico abajo, y devuélveme SOLO un bloque de código json, sin ningún texto antes ni después, con esta estructura exacta:
 
 ```json
 [
@@ -56,6 +59,7 @@ const _promptCapturas = '''Te adjunto capturas de pantalla de webs de apuestas c
 ```
 
 Reglas:
+- Incluye SOLO los partidos de esa liga. Descarta los de otras competiciones aunque se vean en la captura (destacados, en directo, combinadas, banners, barras laterales). Si no indico la liga, usa la que tenga más partidos en las capturas. Si dudas de que un partido sea de esa liga, déjalo fuera.
 - "1" = victoria local, "X" = empate, "2" = victoria visitante.
 - En deportes sin empate (baloncesto, tenis...), omite la clave "X" (no la pongas como null) y usa el mercado de ganador del partido, prórroga incluida: {"casa": "Bet365", "1": 1.80, "2": 2.05}.
 - Usa punto decimal (2.35, no 2,35). Si una cuota no aparece o no se lee con claridad, pon null.
@@ -63,6 +67,8 @@ Reglas:
 - Si el mismo partido aparece en varias capturas, júntalo en UNA sola entrada con una cuota por casa y el mismo nombre de partido.
 - Si no se ve la fecha, pon null.
 - No inventes cuotas: copia solo las que se vean en las capturas.
+
+Liga: 
 
 Casas de cada captura (en orden):
 1.
@@ -187,8 +193,8 @@ class CuotasScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                       capturas
-                          ? '1. Copia este prompt, pégalo en la app de Claude, adjunta las capturas y completa la casa de cada una:'
-                          : '1. Abre las casas en el grupo de pestañas de Claude, copia este prompt y pégalo en su navegador:',
+                          ? '1. Copia este prompt, pégalo en la app de Claude, adjunta las capturas y completa la liga y la casa de cada una:'
+                          : '1. Abre las casas en el grupo de pestañas de Claude, copia este prompt, pégalo en su navegador y completa la liga:',
                       style: TextStyle(fontSize: 12.5, color: p.ink2)),
                   const SizedBox(height: 8),
                   Container(
