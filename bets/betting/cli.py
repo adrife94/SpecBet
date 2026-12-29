@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from betting import core, estrategia, storage
+from betting import core, estrategia, planificador, storage
 from betting.core import MejorCuota, PartidoEvaluado, Reparto
 from betting.storage import ErrorDatos
 
@@ -207,6 +207,8 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("fichas", help="Ruta al JSON de fichas de promociones.")
     plan.add_argument("cuotas", help="Ruta al JSON de cuotas (Formato A).")
     plan.add_argument("--promos", metavar="ARCHIVO", help="Catálogo de promociones fijas.")
+    plan.add_argument("--jugar", metavar="CASA=cubrir|asegurar", type=_forma, action="append",
+                        default=[], help="Cómo jugar un bono que admite las dos formas.")
     plan.add_argument("--hoy", metavar="FECHA", help="Fecha de consulta (ISO 8601).")
     plan.add_argument("--max-apuestas", type=int, default=10,
                       help="Con más apuestas de rollover no se cubre (10).")
@@ -216,6 +218,23 @@ def build_parser() -> argparse.ArgumentParser:
                       help="Minutos por apuesta cubierta (5).")
     plan.add_argument("--json", action="store_true", help="Emite el resultado como JSON.")
     plan.set_defaults(func=_estrategia)
+
+    calendario = sub.add_parser(
+        "plan",
+        help="Qué promociones hacer, en qué orden y con cuánto dinero.",
+    )
+    calendario.add_argument("fichas", help="Ruta al JSON de fichas de promociones.")
+    calendario.add_argument("cuotas", help="Ruta al JSON de cuotas (Formato A).")
+    calendario.add_argument("--capital", type=_positivo, default=planificador.CAPITAL_POR_DEFECTO,
+                            help="Dinero disponible a la vez (1000).")
+    calendario.add_argument("--promos", metavar="ARCHIVO", help="Catálogo de promociones fijas.")
+    calendario.add_argument("--jugar", metavar="CASA=cubrir|asegurar", type=_forma, action="append",
+                        default=[], help="Cómo jugar un bono que admite las dos formas.")
+    calendario.add_argument("--limite", metavar="CASA=IMPORTE", type=_limite, action="append",
+                            default=[], help="Máximo por apuesta en una casa (repetible).")
+    calendario.add_argument("--hoy", metavar="FECHA", help="Fecha de consulta (ISO 8601).")
+    calendario.add_argument("--json", action="store_true", help="Emite el resultado como JSON.")
+    calendario.set_defaults(func=_plan)
     return parser
 
 
@@ -1425,13 +1444,103 @@ def _estrategia(args: argparse.Namespace) -> int:
         promos = []
         if args.promos:
             promos = [estrategia.construir_promo(d) for d in storage.cargar_promos(args.promos)]
-        opciones = estrategia.Opciones(args.max_apuestas, args.min_hora, args.minutos)
+        opciones = estrategia.Opciones(args.max_apuestas, args.min_hora, args.minutos,
+                                       tuple(args.jugar))
         resultado = estrategia.calcular(fichas, partidos, promos, hoy, opciones)
     except ErrorDatos as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     print(_json_estrategia(resultado) if args.json else _tabla_estrategia(resultado))
     return 0
+
+
+def _forma(texto: str):
+    casa, _, modo = texto.partition("=")
+    if not casa.strip() or modo not in ("cubrir", "asegurar"):
+        raise argparse.ArgumentTypeError("se espera CASA=cubrir o CASA=asegurar")
+    return core.normalizar(casa), modo
+
+
+def _limite(texto: str):
+    casa, _, importe = texto.partition("=")
+    if not casa.strip() or not importe:
+        raise argparse.ArgumentTypeError("se espera CASA=IMPORTE")
+    return core.normalizar(casa), _positivo(importe)
+
+
+def _plan(args: argparse.Namespace) -> int:
+    try:
+        hoy = _fecha_consulta(args.hoy)
+        fichas = [core.construir_ficha(d) for d in storage.cargar_fichas(args.fichas)]
+        partidos = storage.cargar(args.cuotas)
+        promos = []
+        if args.promos:
+            promos = [estrategia.construir_promo(d) for d in storage.cargar_promos(args.promos)]
+        resultado = planificador.planificar(fichas, partidos, promos, hoy, args.capital,
+                                            limites=dict(args.limite),
+                                            opciones=estrategia.Opciones(jugar=tuple(args.jugar)))
+    except ErrorDatos as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    print(_json_plan(resultado) if args.json else _tabla_plan(resultado))
+    return 0
+
+
+def _tabla_plan(plan) -> str:
+    lineas = [f"Capital disponible: {_dos_decimales(plan.capital)} €"]
+    for i, a in enumerate(plan.acciones, 1):
+        nombres = " + ".join(_nombre_oferta(f) for f in a.fichas)
+        lineas.append(f"{i}. {a.inicio:%d/%m} · {nombres} · {a.nombre}")
+        lineas.append(
+            f"   Beneficio medio {_dos_decimales(a.beneficio)} € · peor caso "
+            f"{_dos_decimales(a.peor)} € · ocupa {_dos_decimales(a.capital)} € "
+            f"hasta el {a.libre:%d/%m}"
+        )
+        lineas.extend(f"   > {paso}" for paso in a.pasos)
+        lineas.extend(f"   - {aviso}" for aviso in a.avisos)
+    if plan.acciones:
+        lineas.append(
+            f"Total: {_dos_decimales(plan.beneficio)} € de media · peor caso "
+            f"{_dos_decimales(plan.peor)} €"
+        )
+        lineas.append("Dinero ocupado: " + " · ".join(
+            f"{d:%d/%m} {_dos_decimales(v)} €" for d, v in plan.ocupacion))
+    else:
+        lineas.append("No hay nada que planificar.")
+    for ficha, motivo in plan.fuera:
+        lineas.append(f"Fuera: {_nombre_oferta(ficha)}: {motivo}")
+    lineas.append("Verifica las cuotas antes de apostar y apuesta primero en la casa de la promoción.")
+    return "\n".join(lineas)
+
+
+def _json_plan(plan) -> str:
+    return json.dumps(
+        {
+            "version": 1,
+            "capital": _dos_decimales(plan.capital),
+            "beneficio": _dos_decimales(plan.beneficio),
+            "peor": _dos_decimales(plan.peor),
+            "acciones": [
+                {
+                    "fecha": a.inicio.isoformat(),
+                    "libre": a.libre.isoformat(),
+                    "casas": [f.casa for f in a.fichas],
+                    "nombre": a.nombre,
+                    "beneficio": _dos_decimales(a.beneficio),
+                    "peor": _dos_decimales(a.peor),
+                    "capital": _dos_decimales(a.capital),
+                    "pasos": list(a.pasos),
+                    "avisos": list(a.avisos),
+                }
+                for a in plan.acciones
+            ],
+            "ocupacion": [{"fecha": d.isoformat(), "capital": _dos_decimales(v)}
+                          for d, v in plan.ocupacion],
+            "fuera": [{"casa": f.casa, "motivo": m} for f, m in plan.fuera],
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
 
 
 def _porcentaje(prob: float | None) -> str:
@@ -1446,8 +1555,6 @@ def _tabla_estrategia(resultado) -> str:
             f"   Beneficio medio {_dos_decimales(e.beneficio)} € · peor caso "
             f"{_dos_decimales(e.peor)} € · sin beneficio: {_porcentaje(e.prob_sin_beneficio)}"
         )
-        if e.promo:
-            lineas.append(f"   De la promo fija (de media): {_dos_decimales(e.promo)} €")
         lineas.append(f"   Capital en otras casas {_dos_decimales(e.capital)} € · apuestas: {e.apuestas}")
         lineas.extend(f"   > {paso}" for paso in e.pasos)
         lineas.extend(f"   - {aviso}" for aviso in e.avisos)
@@ -1473,7 +1580,6 @@ def _json_estrategia(resultado) -> str:
                     "recibido_en": e.ficha.recibido_en,
                     "estrategia": e.nombre,
                     "beneficio": _dos_decimales(e.beneficio),
-                    "promo_fija": _dos_decimales(e.promo),
                     "peor": _dos_decimales(e.peor),
                     "prob_sin_beneficio": e.prob_sin_beneficio,
                     "capital": _dos_decimales(e.capital),

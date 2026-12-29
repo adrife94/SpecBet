@@ -267,3 +267,108 @@ def test_cli_entradas_no_validas(tmp_path, capsys):
     assert main(["estrategia", f, str(tmp_path / "no.json")]) == 1
     assert main(["estrategia", f, c, "--promos", str(tmp_path / "no.json")]) == 1
     assert "Error" in capsys.readouterr().err
+
+
+def test_aparca_en_varias_apuestas_por_el_limite():
+    from betting import storage
+    ficha = core.construir_ficha({
+        "casa": "Bet365", "tipo": "deposito", "recibido_en": "a@example.com", "importe": 100,
+        "porcentaje": 80, "rollover": 3, "rollover_base": "deposito_y_bono",
+        "cuota_minima": "1.7", "apuesta_maxima_rollover": 50, "fecha_limite": "2027-01-05",
+        "limite_en_saldo_real": True})
+    r = e.calcular([ficha], storage.cargar("ejemplos/cuotas-estrategia.json"), [],
+                            datetime(2026, 12, 29, 12))
+    aparcadas = [p for p in r.estrategias[0].pasos if p.startswith("Aparcar")]
+    assert [p.split(" de ")[0] for p in aparcadas] == [
+        "Aparcar: apostar 50.00 €", "Aparcar: apostar 50.00 €", "Aparcar: apostar 25.00 €"]
+    assert len({p.split(" al ")[1].split(" en ")[0] for p in aparcadas}) == 3
+
+
+def test_sin_marca_el_saldo_real_va_en_una_apuesta():
+    from betting import storage
+    ficha = core.construir_ficha({
+        "casa": "Bet365", "tipo": "deposito", "recibido_en": "a@example.com", "importe": 100,
+        "porcentaje": 80, "rollover": 3, "rollover_base": "deposito_y_bono",
+        "cuota_minima": "1.7", "apuesta_maxima_rollover": 50, "fecha_limite": "2027-01-05"})
+    r = e.calcular([ficha], storage.cargar("ejemplos/cuotas-estrategia.json"), [],
+                   datetime(2026, 12, 29, 12))
+    aparcadas = [p for p in r.estrategias[0].pasos if p.startswith("Aparcar")]
+    assert len(aparcadas) == 1 and "125.00 €" in aparcadas[0]
+
+
+def test_cubrir_por_horas_no_aplica_el_maximo():
+    from betting import storage
+    dato = {"casa": "Bet365", "tipo": "deposito", "recibido_en": "a@example.com", "importe": 300,
+            "porcentaje": 80, "rollover": 3, "rollover_base": "deposito_y_bono",
+            "cuota_minima": "1.7", "apuesta_maxima_rollover": 50, "fecha_limite": "2027-01-05"}
+    cuotas = storage.cargar("ejemplos/cuotas-estrategia.json")
+    def una(**extra):
+        r = e.calcular([core.construir_ficha({**dato, **extra})], cuotas, [], datetime(2026, 12, 29, 12),
+                       e.Opciones(min_hora=D(1)))
+        return r.estrategias[0]
+    assert una().nombre == "apertura"
+    r = e.calcular([core.construir_ficha({**dato, "cubrir_por_horas": True})], cuotas, [],
+                   datetime(2026, 12, 29, 12))
+    assert "límite cubierto" in [x.nombre for x in r.estrategias]
+
+
+def test_no_muestra_aparte_lo_de_la_promo_fija(capsys):
+    args = ["estrategia", "ejemplos/fichas.json", "ejemplos/cuotas-estrategia.json",
+            "--promos", "ejemplos/promos-fijas.json", "--hoy", "2026-12-29"]
+    for extra in ([], ["--json"]):
+        assert main(args + extra) == 0
+        salida = capsys.readouterr().out
+        assert "promo fija" not in salida.lower() and "promo_fija" not in salida
+
+
+def _recarga(partidos, **extra):
+    dato = {"casa": "Bono", "tipo": "deposito", "recibido_en": "a@example.com", "importe": 300,
+            "porcentaje": 80, "rollover": 3, "rollover_base": "deposito_y_bono",
+            "cuota_minima": "1.7", "apuesta_maxima_rollover": 50, "cubrir_por_horas": True,
+            "conversion_maxima": 5, "fecha_limite": "2027-01-31", **extra}
+    return e.calcular([core.construir_ficha(dato)], partidos, [], HOY,
+                      e.Opciones(jugar=(("bono", "cubrir"),))).estrategias[0]
+
+
+def _apuestas(s):
+    return [p for p in s.pasos if p.startswith("Apostar")]
+
+
+def test_un_partido_por_apuesta():
+    s = _recarga([partido(f"M{i}", "2027-01-02") for i in range(8)])
+    usados = [p.split(" de ")[2].split(" en ")[0] for p in _apuestas(s)]
+    assert len(usados) == 8 and len(set(usados)) == 8
+    assert any("se retiran como mucho" in a for a in s.avisos)
+
+
+def test_elige_cuanto_depositar():
+    buenos = [partido(f"M{i}", "2027-01-02") for i in range(5)]
+    malos = [partido(f"N{i}", "2027-01-02", otra=("1.40", "2.20", "2.30")) for i in range(5)]
+    s = _recarga(buenos + malos)
+    assert len(_apuestas(s)) == 5 and s.pasos[0].startswith("Depositar 46.00 €")
+    assert any("no compensa" in a for a in s.avisos)
+
+
+def test_capital_del_dia_que_mas_pide():
+    juntos = _recarga([partido(f"M{i}", "2027-01-02") for i in range(4)])
+    repartidos = _recarga([partido(f"M{i}", f"2027-01-0{i + 2}") for i in range(4)])
+    assert repartidos.capital < juntos.capital
+
+
+def test_las_dos_formas_y_elige_el_usuario():
+    ficha = core.construir_ficha({
+        "casa": "Bono", "tipo": "deposito", "recibido_en": "a@example.com", "importe": 300,
+        "porcentaje": 80, "rollover": 3, "rollover_base": "deposito_y_bono", "cuota_minima": "1.7",
+        "apuesta_maxima_rollover": 50, "cubrir_por_horas": True, "fecha_limite": "2027-01-31"})
+    partidos = [partido(f"M{i}", "2027-01-02", bono=("3.50", "3.60", "2.10"),
+                        otra=("3.40", "3.50", "2.05")) for i in range(8)]
+    partidos.append(partido("Tarde", "2027-02-10", bono=("3.50", "3.60", "2.10"),
+                            otra=("3.40", "3.50", "2.05")))
+    sin = e.calcular([ficha], partidos, [], HOY)
+    assert sorted(x.nombre for x in sin.estrategias) == ["apertura", "límite cubierto"]
+    for modo, nombre in (("cubrir", "límite cubierto"), ("asegurar", "apertura")):
+        r = e.calcular([ficha], partidos, [], HOY, e.Opciones(jugar=(("bono", modo),)))
+        assert [x.nombre for x in r.estrategias] == [nombre]
+    sin_partido = e.calcular([ficha], partidos[:-1], [], HOY, e.Opciones(jugar=(("bono", "asegurar"),)))
+    assert not sin_partido.estrategias
+    assert "No se puede asegurar" in sin_partido.sin_calcular[0][1]

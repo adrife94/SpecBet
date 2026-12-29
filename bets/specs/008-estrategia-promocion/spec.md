@@ -105,8 +105,8 @@ sí es la spec 009. No apuesta ni obtiene cuotas.
 - RF-20: EL SISTEMA muestra por promoción: estrategia, pasos, beneficio medio, peor
   caso, probabilidad de acabar sin beneficio, capital en otras casas, número de
   apuestas y avisos.
-- RF-21: EL SISTEMA muestra por separado lo asegurado y lo que aporta de media la
-  promoción fija.
+- RF-21: EL SISTEMA cuenta lo que aporta la promoción fija en el beneficio medio,
+  pero no lo muestra por separado: confunde al usuario. (Confirmado por el usuario.)
 - RF-22: EL SISTEMA ordena las promociones por beneficio medio, de mayor a menor; a
   igualdad, primero la que necesite menos capital.
 - RF-23: SI el beneficio medio es cero o negativo, ENTONCES EL SISTEMA no propone la
@@ -121,6 +121,25 @@ sí es la spec 009. No apuesta ni obtiene cuotas.
   mensaje de error y salida distinta de 0.
 - RF-29: EL SISTEMA recuerda verificar las cuotas antes de apostar, y apostar
   primero en la casa de la promoción (constitución nº 9).
+- RF-34: El máximo por apuesta limita lo que cuenta para el rollover, no lo que se
+  puede apostar. DONDE la ficha diga `limite_en_saldo_real`, EL SISTEMA aparca el
+  saldo real en varias apuestas, cada una en un partido distinto, y avisa si
+  faltan partidos. (Confirmado por el usuario: Volerbet es así.)
+- RF-35: DONDE la ficha diga `cubrir_por_horas`, EL SISTEMA no aplica el máximo de
+  apuestas y decide cubrir o abrir por el beneficio por hora. (Confirmado por el
+  usuario para Volerbet.)
+- RF-36: SI no consta que la casa permita repetir apuesta, ENTONCES EL SISTEMA pone
+  cada apuesta del rollover en un partido distinto y las lista con fecha, casa e
+  importe. Si el rollover cuenta solo sobre el bono, el saldo real se aparca
+  aparte (RF-14). (Confirmado por el usuario.)
+- RF-37: En ese caso EL SISTEMA elige cuánto depositar, hasta el máximo de la
+  oferta: cada apuesta de más debe dejar al menos lo que vale su tiempo.
+- RF-38: El capital en otras casas es el del día que más pide, porque el dinero
+  vuelve al acabar cada partido.
+- RF-39: DONDE la ficha diga `cubrir_por_horas`, EL SISTEMA muestra las dos formas
+  (cubrir todo, o asegurar el depósito y jugar el bono) y solo mete una en el plan
+  cuando el usuario la elige con `--jugar`. SI no hay partidos para asegurar el
+  depósito, ENTONCES no ofrece esa forma y lo dice. (Sustituye a la decisión de RF-35.)
 
 ## Requisitos no funcionales
 - Cálculo exacto, sin simulaciones al azar: la misma entrada da la misma salida.

@@ -28,6 +28,7 @@ class Opciones:
     max_apuestas: int = 10
     min_hora: Decimal = Decimal("15")
     minutos: Decimal = Decimal("5")
+    jugar: tuple[tuple[str, str], ...] = ()  # (casa, "cubrir" | "asegurar")
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,10 @@ class Estrategia:
     apuestas: int
     avisos: tuple[str, ...] = ()
     alternativa: str | None = None
+    propio: Decimal = Decimal(0)  # dinero puesto en la casa de la promoción
+    inicio: datetime | None = None
+    fin: datetime | None = None
+    usos: frozenset = frozenset()  # (casa, partido) apostados en la casa de la promo
 
 
 @dataclass
@@ -60,7 +65,7 @@ class ResultadoEstrategias:
     sin_beneficio: int
 
 
-class _SinEstrategia(Exception):
+class SinEstrategia(Exception):
     """No se puede calcular la estrategia; el mensaje es el motivo."""
 
 
@@ -188,12 +193,12 @@ class _Apuesta:
         return sum((c.valor_promo for c in self.coberturas), Decimal(0))
 
 
-def _fecha_partido(partido: dict) -> datetime | None:
+def fecha_partido(partido: dict) -> datetime | None:
     fecha = core._parse_fecha(partido.get("fecha"), f"La fecha de '{partido['partido']}'")
     return fecha.replace(tzinfo=None) if fecha else None
 
 
-class _Contexto:
+class Contexto:
     def __init__(self, partidos: list[dict], promos: list[PromoFija], hoy: datetime):
         self.partidos = partidos
         self.hoy = hoy
@@ -213,7 +218,7 @@ class _Contexto:
         clave = normalizar(casa)
         salida = []
         for partido in self.partidos:
-            fecha = _fecha_partido(partido)
+            fecha = fecha_partido(partido)
             if fecha is not None and fecha < self.hoy:
                 continue
             probs = probabilidades(partido)
@@ -259,7 +264,7 @@ def _en_rango(a: _Apuesta, minima, maxima, limite) -> bool:
     return limite is None or a.fecha is None or a.fecha <= limite
 
 
-def _filtra(apuestas, minima, maxima, limite, cubiertas=False) -> list[_Apuesta]:
+def filtra(apuestas, minima, maxima, limite, cubiertas=False) -> list[_Apuesta]:
     return [
         a for a in apuestas
         if _en_rango(a, minima, maxima, limite) and (not cubiertas or a.coberturas)
@@ -270,13 +275,13 @@ def _tope(maxima):
     return _TOPE_CUOTA if maxima is None else min(maxima, _TOPE_CUOTA)
 
 
-def _texto(a: _Apuesta, verbo: str, importe: Decimal, saldo: str) -> str:
+def texto_apuesta(a: _Apuesta, verbo: str, importe: Decimal, saldo: str) -> str:
     fecha = f" ({a.fecha:%d/%m})" if a.fecha else ""
     return (f"{verbo} {_eur(importe)} de {saldo} al '{a.resultado}' de "
             f"{a.partido}{fecha} en {a.casa} @{a.cuota:.2f}")
 
 
-def _textos_cobertura(a: _Apuesta, retorno: Decimal) -> list[str]:
+def textos_cobertura(a: _Apuesta, retorno: Decimal) -> list[str]:
     return [
         f"Cubrir '{c.resultado}': {_eur(retorno / c.cuota)} en {c.casa} @{c.cuota:.2f}"
         for c in a.coberturas
@@ -292,13 +297,13 @@ def _avisos_fecha(apuestas) -> list[str]:
 def _aparcar(f: Ficha, apuestas, saldo: Decimal):
     """Apuesta cubierta para gastar el saldo real fuera del plazo (RF-14).
 
-    Devuelve (asegurado, promo, capital, pasos, avisos).
+    Devuelve (asegurado, promo, capital, pasos, avisos, apuestas usadas).
     """
     cero = Decimal(0)
     if f.cobertura == "prohibida":
         return cero, cero, cero, [], [
             "No se puede cubrir: el saldo real se juega primero y su coste no está incluido."
-        ]
+        ], []
     lejanas = [
         a for a in apuestas
         if a.coberturas and f.fecha_limite and a.fecha and a.fecha > f.fecha_limite
@@ -306,12 +311,55 @@ def _aparcar(f: Ficha, apuestas, saldo: Decimal):
     if not lejanas:
         return cero, cero, cero, [], [
             "No hay partido posterior al plazo para aparcar el saldo real: coste no incluido."
-        ]
-    a = max(lejanas, key=lambda x: x.rinde + x.cuota * (x.promo_propia + x.promo_coberturas))
-    pasos = [_texto(a, "Aparcar: apostar", saldo, "saldo real")]
-    pasos += _textos_cobertura(a, saldo * a.cuota)
-    promo = saldo * a.cuota * (a.promo_propia + a.promo_coberturas)
-    return saldo * a.rinde, promo, saldo * a.cuota * a.s, pasos, []
+        ], []
+    lejanas.sort(key=lambda x: x.rinde + x.cuota * (x.promo_propia + x.promo_coberturas), reverse=True)
+    por_partido: dict[str, _Apuesta] = {}
+    for a in lejanas:
+        por_partido.setdefault(a.partido, a)
+    distintas = list(por_partido.values())
+
+    # solo algunas casas limitan también la apuesta con saldo real (RF-34)
+    limite = f.apuesta_maxima_rollover if f.limite_en_saldo_real else None
+    partes = [saldo]
+    if limite and saldo > limite:
+        enteras, resto = divmod(saldo, limite)
+        partes = [limite] * int(enteras) + ([resto] if resto else [])
+
+    asegurado = promo = capital = cero
+    pasos, usadas = [], []
+    for i, importe in enumerate(partes):
+        a = distintas[i % len(distintas)]
+        pasos.append(texto_apuesta(a, "Aparcar: apostar", importe, "saldo real"))
+        pasos += textos_cobertura(a, importe * a.cuota)
+        asegurado += importe * a.rinde
+        promo += importe * a.cuota * (a.promo_propia + a.promo_coberturas)
+        capital += importe * a.cuota * a.s
+        usadas.append(a)
+    avisos = []
+    if len(partes) > len(distintas):
+        avisos.append("Faltan partidos distintos para aparcar: busca más antes de repetir.")
+    return asegurado, promo, capital, pasos, avisos, usadas
+
+
+def _calendario(f: Ficha, usadas, futuras=False, desde_ya=False) -> dict:
+    """Fechas y partidos que ocupa una estrategia."""
+    fechas = [a.fecha for a in usadas if a.fecha]
+    fin = max(fechas, default=f.fecha_limite)
+    if futuras and f.fecha_limite:
+        fin = max(f.fecha_limite, fin or f.fecha_limite)
+    return {
+        "inicio": None if desde_ya else min(fechas, default=None),
+        "fin": fin,
+        "usos": frozenset((normalizar(f.casa), a.partido) for a in usadas),
+    }
+
+
+def importe_previo(f: Ficha) -> Decimal:
+    """Lo que hay que apostar para conseguir una freebet (0 si nada)."""
+    q = f.apuesta_minima or Decimal(0)
+    if f.porcentaje is not None and f.importe is not None:
+        q = max(q, f.importe * 100 / f.porcentaje)
+    return q
 
 
 # --- Freebet ---------------------------------------------------------------
@@ -319,27 +367,23 @@ def _aparcar(f: Ficha, apuestas, saldo: Decimal):
 
 def _freebet(f: Ficha, apuestas: list[_Apuesta]) -> Estrategia:
     if f.importe is None:
-        raise _SinEstrategia("Falta el importe de la freebet.")
+        raise SinEstrategia("Falta el importe de la freebet.")
     previa = f.apuesta_minima is not None or f.porcentaje is not None
-    q = Decimal(0)
-    if previa:
-        q = f.apuesta_minima or Decimal(0)
-        if f.porcentaje is not None:
-            q = max(q, f.importe * 100 / f.porcentaje)
+    q = importe_previo(f)
     avisos = []
     if f.requiere_dinero and not q:
         avisos.append("No se sabe cuánto hay que apostar o depositar para conseguirla.")
 
     cubre = f.cobertura != "prohibida"
     if previa:
-        activan = _filtra(apuestas, f.cuota_minima, f.cuota_maxima, f.fecha_limite, cubre)
-        gratis = _filtra(apuestas, f.cuota_minima_freebet, _TOPE_CUOTA, f.fecha_limite, cubre)
+        activan = filtra(apuestas, f.cuota_minima, f.cuota_maxima, f.fecha_limite, cubre)
+        gratis = filtra(apuestas, f.cuota_minima_freebet, _TOPE_CUOTA, f.fecha_limite, cubre)
     else:
         activan = []
         minima = f.cuota_minima_freebet or f.cuota_minima
-        gratis = _filtra(apuestas, minima, _tope(f.cuota_maxima), f.fecha_limite, cubre)
+        gratis = filtra(apuestas, minima, _tope(f.cuota_maxima), f.fecha_limite, cubre)
     if not gratis or (q and not activan):
-        raise _SinEstrategia(f"Ninguna cuota de {f.casa} sirve dentro de las condiciones.")
+        raise SinEstrategia(f"Ninguna cuota de {f.casa} sirve dentro de las condiciones.")
 
     pasos: list[str] = []
     F = f.importe
@@ -372,11 +416,11 @@ def _freebet(f: Ficha, apuestas: list[_Apuesta]) -> Estrategia:
             asegurado += q * a.rinde
             promo += q * a.cuota * (a.promo_propia + a.promo_coberturas)
             capital += q * a.cuota * a.s
-            pasos.append(_texto(a, "Apostar", q, "saldo real"))
-            pasos += _textos_cobertura(a, q * a.cuota)
+            pasos.append(texto_apuesta(a, "Apostar", q, "saldo real"))
+            pasos += textos_cobertura(a, q * a.cuota)
             usadas.append(a)
-        pasos.append(_texto(g, "Apostar", F, "freebet"))
-        pasos += _textos_cobertura(g, F * (g.cuota - 1))
+        pasos.append(texto_apuesta(g, "Apostar", F, "freebet"))
+        pasos += textos_cobertura(g, F * (g.cuota - 1))
         nombre, medio, peor = "freebet cubierta", asegurado + promo, asegurado
         sin_beneficio = 0.0 if asegurado > 0 else 1.0
     else:
@@ -388,10 +432,10 @@ def _freebet(f: Ficha, apuestas: list[_Apuesta]) -> Estrategia:
         if a:
             medio += q * (_d(a.prob) * a.cuota - 1)
             peor = -q
-            pasos.append(_texto(a, "Apostar", q, "saldo real"))
+            pasos.append(texto_apuesta(a, "Apostar", q, "saldo real"))
             usadas.append(a)
             resultados_previa = [(a.prob, q * (a.cuota - 1)), (1 - a.prob, -q)]
-        pasos.append(_texto(g, "Apostar", F, "freebet"))
+        pasos.append(texto_apuesta(g, "Apostar", F, "freebet"))
         nombre = "freebet sin cubrir"
         sin_beneficio = sum(
             pa * pg
@@ -402,6 +446,7 @@ def _freebet(f: Ficha, apuestas: list[_Apuesta]) -> Estrategia:
     return Estrategia(
         f, nombre, tuple(pasos), medio, promo, peor, sin_beneficio, capital,
         len(usadas), tuple(avisos + _avisos_fecha(usadas)),
+        propio=q, **_calendario(f, usadas),
     )
 
 
@@ -419,13 +464,13 @@ class _Bono:
         return saldo if self.tope is None else min(saldo, self.tope)
 
 
-def _datos_bono(f: Ficha) -> _Bono:
+def datos_bono(f: Ficha) -> _Bono:
     faltan = [n for n, v in (("importe", f.importe), ("porcentaje", f.porcentaje),
                              ("rollover", f.rollover)) if v is None]
     if f.rollover and f.rollover_base is None:
         faltan.append("base del rollover")
     if faltan:
-        raise _SinEstrategia("Faltan datos: " + ", ".join(faltan) + ".")
+        raise SinEstrategia("Faltan datos: " + ", ".join(faltan) + ".")
     deposito = f.importe * 100 / f.porcentaje
     base = f.importe + (deposito if f.rollover_base == "deposito_y_bono" else 0)
     tope = None if f.conversion_maxima is None else f.conversion_maxima * f.importe
@@ -433,16 +478,16 @@ def _datos_bono(f: Ficha) -> _Bono:
 
 
 def _tope_bajo(f: Ficha, apuestas) -> Estrategia:
-    b = _datos_bono(f)
-    validas = _filtra(apuestas, f.cuota_minima, f.cuota_maxima, f.fecha_limite)
+    b = datos_bono(f)
+    validas = filtra(apuestas, f.cuota_minima, f.cuota_maxima, f.fecha_limite)
     if not validas:
-        raise _SinEstrategia(f"Ninguna cuota de {f.casa} sirve dentro de las condiciones.")
+        raise SinEstrategia(f"Ninguna cuota de {f.casa} sirve dentro de las condiciones.")
     a = min(validas, key=lambda x: (x.cuota, -x.prob))
     limite = f.apuesta_maxima_rollover
     n = math.ceil(b.total / limite) if limite else 10
     margen = max(Decimal(0), 1 - _d(a.prob) * a.cuota)
     saldo = max(Decimal(0), b.bono - b.total * margen)
-    aparcado, promo, capital, pasos, avisos = _aparcar(f, apuestas, b.deposito)
+    aparcado, promo, capital, pasos, avisos, aparcada = _aparcar(f, apuestas, b.deposito)
     pasos.append(
         f"Repartir el rollover ({_eur(b.total)}) en {n} apuestas de {_eur(b.total / n)} "
         f"a cuota baja, p. ej. al '{a.resultado}' de {a.partido} en {a.casa} @{a.cuota:.2f}"
@@ -450,15 +495,16 @@ def _tope_bajo(f: Ficha, apuestas) -> Estrategia:
     avisos.append("Estimación aproximada: saldo que queda tras perder el margen en el rollover.")
     return Estrategia(
         f, "tope bajo", tuple(pasos), b.retirable(saldo) + aparcado + promo, promo,
-        aparcado, None, capital, n + 1, tuple(avisos),
+        aparcado, None, capital, n + len(aparcada), tuple(avisos),
+        propio=b.deposito, **_calendario(f, [a, *aparcada], futuras=True, desde_ya=True),
     )
 
 
 def _fuerte(f: Ficha, apuestas) -> Estrategia:
-    b = _datos_bono(f)
+    b = datos_bono(f)
     if f.cobertura == "prohibida":
-        raise _SinEstrategia("La casa prohíbe cubrir y no hay otra estrategia sin límite por apuesta.")
-    validas = _filtra(apuestas, f.cuota_minima, _tope(f.cuota_maxima), f.fecha_limite, True)
+        raise SinEstrategia("La casa prohíbe cubrir y no hay otra estrategia sin límite por apuesta.")
+    validas = filtra(apuestas, f.cuota_minima, _tope(f.cuota_maxima), f.fecha_limite, True)
     mejor = None
     for a in validas:
         calculo = _rondas(b, a)
@@ -466,10 +512,10 @@ def _fuerte(f: Ficha, apuestas) -> Estrategia:
         if calculo and (mejor is None or (calculo[2], -calculo[4]) > (mejor[1][2], -mejor[1][4])):
             mejor = (a, calculo)
     if mejor is None:
-        raise _SinEstrategia(f"Ninguna cuota de {f.casa} sirve dentro de las condiciones.")
+        raise SinEstrategia(f"Ninguna cuota de {f.casa} sirve dentro de las condiciones.")
     a, (medio, promo, peor, sin_beneficio, capital, rondas) = mejor
     saldo = b.deposito + b.bono
-    pasos = [_texto(a, "Apostar", saldo, "depósito y bono")] + _textos_cobertura(a, saldo * a.cuota)
+    pasos = [texto_apuesta(a, "Apostar", saldo, "depósito y bono")] + textos_cobertura(a, saldo * a.cuota)
     avisos = _avisos_fecha([a])
     if rondas > 1:
         pasos.append(
@@ -480,6 +526,7 @@ def _fuerte(f: Ficha, apuestas) -> Estrategia:
     return Estrategia(
         f, "fuerte y cubierta", tuple(pasos), medio, promo, peor, sin_beneficio,
         capital, rondas, tuple(avisos),
+        propio=b.deposito, **_calendario(f, [a], futuras=rondas > 1),
     )
 
 
@@ -518,41 +565,143 @@ def _rondas(b: _Bono, a: _Apuesta):
 
 
 def _limite_cubierto(f: Ficha, apuestas, opciones: Opciones) -> tuple[Estrategia, Decimal]:
-    b = _datos_bono(f)
+    b = datos_bono(f)
     limite = f.apuesta_maxima_rollover
-    validas = _filtra(apuestas, f.cuota_minima, _tope(f.cuota_maxima), f.fecha_limite, True)
+    validas = filtra(apuestas, f.cuota_minima, _tope(f.cuota_maxima), f.fecha_limite, True)
     if not validas:
-        raise _SinEstrategia(f"Ninguna cuota de {f.casa} sirve dentro de las condiciones.")
+        raise SinEstrategia(f"Ninguna cuota de {f.casa} sirve dentro de las condiciones.")
     a = max(validas, key=lambda x: x.rinde + x.cuota * x.promo_coberturas)
     n = math.ceil(b.total / limite)
-    aparcado, promo_aparcar, capital_aparcar, pasos, avisos = _aparcar(f, apuestas, b.deposito)
+    aparcado, promo_aparcar, capital_aparcar, pasos, avisos, aparcada = _aparcar(f, apuestas, b.deposito)
     asegurado = b.retirable(max(Decimal(0), b.bono + b.total * a.rinde)) + aparcado
     promo = promo_aparcar + b.total * a.cuota * a.promo_coberturas
-    pasos.append(_texto(a, f"{n} apuestas; la primera:", limite, "bono"))
-    pasos += _textos_cobertura(a, limite * a.cuota)
+    pasos.append(texto_apuesta(a, f"{n} apuestas; la primera:", limite, "bono"))
+    pasos += textos_cobertura(a, limite * a.cuota)
     avisos += _avisos_fecha([a])
     avisos.append("Las apuestas futuras suponen las mismas condiciones que la primera.")
-    total_apuestas = n + (1 if capital_aparcar else 0)
+    total_apuestas = n + len(aparcada)
     medio = asegurado + promo
     horas = total_apuestas * opciones.minutos / 60
     estrategia = Estrategia(
         f, "límite cubierto", tuple(pasos), medio, promo, asegurado,
         0.0 if asegurado > 0 else 1.0, n * limite * a.cuota * a.s + capital_aparcar,
         total_apuestas, tuple(avisos),
+        propio=b.deposito, **_calendario(f, [a, *aparcada], futuras=True, desde_ya=True),
     )
     return estrategia, medio / horas
 
 
-def _apertura(f: Ficha, apuestas) -> Estrategia:
-    b = _datos_bono(f)
+def _en_partidos_distintos(
+    f: Ficha, apuestas, opciones: Opciones
+) -> tuple[Estrategia, Decimal]:
+    """Límite cubierto con un partido distinto por apuesta (RF-36 a RF-38).
+
+    Elige cuánto depositar: cada apuesta de más tiene que dejar al menos lo que
+    vale su tiempo.
+    """
+    cero = Decimal(0)
+    b = datos_bono(f)
     limite = f.apuesta_maxima_rollover
-    validas = _filtra(apuestas, f.cuota_minima, f.cuota_maxima, f.fecha_limite)
+    validas = filtra(apuestas, f.cuota_minima, _tope(f.cuota_maxima), f.fecha_limite, True)
+    if not validas:
+        raise SinEstrategia(f"Ninguna cuota de {f.casa} sirve dentro de las condiciones.")
+
+    def valor(a):
+        return a.rinde + a.cuota * a.promo_coberturas
+
+    por_partido: dict[str, _Apuesta] = {}
+    for a in sorted(validas, key=valor, reverse=True):
+        por_partido.setdefault(a.partido, a)
+    mejores = list(por_partido.values())
+
+    factor = b.total / b.deposito  # euros a apostar por cada euro depositado
+    maximo = min(len(mejores), math.ceil(b.total / limite))
+    coste_hora = opciones.min_hora * opciones.minutos / 60
+    elegido = None
+    for n in range(1, maximo + 1):
+        deposito = min(b.deposito, Decimal(int(n * limite / factor)))
+        if deposito <= 0:
+            continue
+        bono = deposito * f.porcentaje / 100
+        usadas = sorted(mejores[:n], key=lambda a: a.fecha or datetime.max)
+        falta, real = deposito * factor, deposito
+        apuestas_n, asegurado, promo = [], bono, Decimal(0)
+        aparte = (cero, cero, cero, [], [], [])
+        if f.rollover_base == "bono":
+            # el saldo real no avanza el rollover: se aparca aparte (RF-14)
+            aparte = _aparcar(f, apuestas, deposito)
+            real = cero
+            asegurado += aparte[0]
+            promo += aparte[1]
+        for a in usadas:
+            importe = min(limite, falta)
+            if importe <= 0:
+                break
+            falta -= importe
+            propio = min(real, importe)  # la casa gasta primero el saldo real
+            real -= propio
+            con_promo_propia = propio if a.solo_real else importe
+            asegurado += importe * a.rinde
+            promo += a.cuota * (importe * a.promo_coberturas + con_promo_propia * a.promo_propia)
+            apuestas_n.append((a, importe, propio))
+        tope = None if f.conversion_maxima is None else f.conversion_maxima * bono
+        if tope is not None:
+            asegurado = min(asegurado, tope)
+        neto = asegurado + promo - coste_hora * (len(apuestas_n) + len(aparte[5]))
+        if elegido is None or neto > elegido[0]:
+            elegido = (neto, deposito, bono, tope, apuestas_n, asegurado, promo, aparte)
+    if elegido is None:
+        raise SinEstrategia("El límite por apuesta no permite repartir el rollover.")
+    _, deposito, bono, tope, apuestas_n, asegurado, promo, aparte = elegido
+    _, _, capital_aparcar, pasos_aparcar, avisos_aparcar, aparcada = aparte
+
+    pasos = [f"Depositar {_eur(deposito)}: {_eur(bono)} de bono.", *pasos_aparcar]
+    por_dia: dict = {}
+    for a, importe, propio in apuestas_n:
+        saldo = "saldo real" if propio == importe else "bono" if not propio else "saldo real y bono"
+        pasos.append(texto_apuesta(a, "Apostar", importe, saldo))
+        pasos += textos_cobertura(a, importe * a.cuota)
+        dia = a.fecha.date() if a.fecha else None
+        cubierto, en_casa = por_dia.get(dia, (Decimal(0), Decimal(0)))
+        por_dia[dia] = (cubierto + importe * a.cuota * a.s, en_casa + importe)
+
+    avisos = avisos_aparcar + _avisos_fecha([a for a, _, _ in apuestas_n])
+    if deposito < b.deposito:
+        avisos.append(
+            f"Depositar más (hasta {_eur(b.deposito)}) no compensa con estos partidos: "
+            "añade cuotas de otras ligas."
+        )
+    if any(en_casa > deposito + bono for _, en_casa in por_dia.values()):
+        avisos.append("Hay días con más apuestas que saldo en la casa: espera a que se resuelvan.")
+    if tope is not None:
+        avisos.append(
+            f"Del bono se retiran como mucho {_eur(tope)}: si ganando pasas de ahí, cubre solo "
+            "la diferencia. El beneficio y el peor caso suponen que no pasas."
+        )
+    # el dinero de las coberturas vuelve cada día: cuenta el día que más pide
+    capital = max(cubierto for cubierto, _ in por_dia.values()) + capital_aparcar
+    medio = asegurado + promo
+    n = len(apuestas_n) + len(aparcada)
+    estrategia = Estrategia(
+        f, "límite cubierto", tuple(pasos), medio, promo, asegurado,
+        0.0 if asegurado > 0 else 1.0, capital, n, tuple(avisos),
+        propio=deposito,
+        **_calendario(f, [a for a, _, _ in apuestas_n] + aparcada, futuras=bool(aparcada),
+                      desde_ya=bool(aparcada)),
+    )
+    return estrategia, medio / (n * opciones.minutos / 60)
+
+
+def _apertura(f: Ficha, apuestas) -> Estrategia:
+    b = datos_bono(f)
+    limite = f.apuesta_maxima_rollover
+    validas = filtra(apuestas, f.cuota_minima, f.cuota_maxima, f.fecha_limite)
     altas = sorted(
         (a for a in validas if _APERTURA_MIN <= a.cuota <= _APERTURA_MAX),
         key=lambda a: a.prob * float(a.cuota), reverse=True,
     )
     if not altas:
-        raise _SinEstrategia(f"Ninguna cuota de {f.casa} entre 3 y 4 para abrir.")
+        raise SinEstrategia(f"Ninguna cuota de {f.casa} entre 3 y 4 para abrir.")
     por_partido: dict[str, _Apuesta] = {}
     for a in altas:
         por_partido.setdefault(a.partido, a)
@@ -564,16 +713,17 @@ def _apertura(f: Ficha, apuestas) -> Estrategia:
     sigue = min(validas, key=lambda x: (x.cuota, -x.prob))
     resto = max(Decimal(0), b.total - n * importe)
     if resto / limite > _MAX_APUESTAS_APERTURA:
-        raise _SinEstrategia("El rollover necesita demasiadas apuestas para calcularlo.")
+        raise SinEstrategia("El rollover necesita demasiadas apuestas para calcularlo.")
 
-    aparcado, promo, capital, pasos, avisos = _aparcar(f, apuestas, b.deposito)
+    aparcado, promo, capital, pasos, avisos, aparcada = _aparcar(f, apuestas, b.deposito)
     coste = float(-(aparcado + promo))
     tope = math.inf if b.tope is None else float(b.tope)
     esperado, sin_beneficio = _jugar_resto(
         simples, float(importe), float(b.bono), float(resto), float(limite),
         float(sigue.cuota), sigue.prob, tope, coste,
     )
-    pasos += [_texto(a, "Abrir: apostar", importe, "bono") for a in simples]
+    pasos.insert(0, f"Depositar {_eur(b.deposito)}: {_eur(b.bono)} de bono.")
+    pasos += [texto_apuesta(a, "Abrir: apostar", importe, "bono") for a in simples]
     pasos.append("Si fallan todas, se abandona el bono.")
     if resto:
         pasos.append(
@@ -587,7 +737,9 @@ def _apertura(f: Ficha, apuestas) -> Estrategia:
     medio = _d(esperado) + aparcado + promo
     return Estrategia(
         f, "apertura", tuple(pasos), medio, promo, aparcado, sin_beneficio, capital,
-        n + math.ceil(resto / limite) + (1 if capital else 0), tuple(avisos),
+        n + math.ceil(resto / limite) + len(aparcada), tuple(avisos),
+        propio=b.deposito,
+        **_calendario(f, [*simples, *aparcada], futuras=bool(resto), desde_ya=True),
     )
 
 
@@ -626,23 +778,59 @@ def _jugar_resto(simples, importe, bono, resto, limite, cuota, prob, tope, coste
     return esperado, sin_beneficio
 
 
+class PorElegir(SinEstrategia):
+    """Hay dos formas de jugarlo y decide el usuario (RF-39)."""
+
+    def __init__(self, f: Ficha, formas: tuple):
+        self.formas = formas
+        resumen = " | ".join(
+            f"{modo}: medio {_eur(e.beneficio)}, depositas {_eur(e.propio)}, {e.apuestas} apuestas"
+            for modo, e in formas
+        )
+        super().__init__(f"Elige con --jugar {f.casa}=cubrir o {f.casa}=asegurar. {resumen}")
+
+
+def _a_elegir(f: Ficha, apuestas, opciones: Opciones) -> Estrategia:
+    cubrir = _limite_cubierto if f.permite_repetir else _en_partidos_distintos
+    cubierta, _ = cubrir(f, apuestas, opciones)
+    try:
+        abierta = _apertura(f, apuestas)
+    except SinEstrategia:
+        return cubierta
+    modo = dict(opciones.jugar).get(normalizar(f.casa))
+    if not any(p.startswith("Aparcar") for p in abierta.pasos):
+        falta = ("No se puede asegurar el depósito: faltan cuotas de partidos posteriores "
+                 "al plazo.")
+        if modo == "asegurar":
+            raise SinEstrategia(falta)
+        return replace(cubierta, avisos=cubierta.avisos + (falta,))
+    formas = {"cubrir": cubierta, "asegurar": abierta}
+    if modo:
+        return formas[modo]
+    raise PorElegir(f, tuple(formas.items()))
+
+
 def _deposito(f: Ficha, apuestas, opciones: Opciones) -> Estrategia:
     if f.conversion_maxima is not None and f.conversion_maxima <= 1:
         return _tope_bajo(f, apuestas)
     if f.sin_limite_apuesta:
         return _fuerte(f, apuestas)
     if f.apuesta_maxima_rollover is None:
-        raise _SinEstrategia("No se sabe si hay límite por apuesta: cambia la forma de jugarlo.")
+        raise SinEstrategia("No se sabe si hay límite por apuesta: cambia la forma de jugarlo.")
 
-    b = _datos_bono(f)
+    b = datos_bono(f)
     apuestas_rollover = math.ceil(b.total / f.apuesta_maxima_rollover)
+    if f.cubrir_por_horas and f.cobertura != "prohibida":
+        return _a_elegir(f, apuestas, opciones)
     if apuestas_rollover > opciones.max_apuestas or f.cobertura == "prohibida":
         return _apertura(f, apuestas)
 
-    cubierta, por_hora = _limite_cubierto(f, apuestas, opciones)
+    # repetir la misma apuesta solo si consta que cuenta para el rollover
+    cubrir = _limite_cubierto if f.permite_repetir else _en_partidos_distintos
+    cubierta, por_hora = cubrir(f, apuestas, opciones)
     try:
         abierta = _apertura(f, apuestas)
-    except _SinEstrategia:
+    except SinEstrategia:
         return cubierta
     elegida, otra = (cubierta, abierta) if por_hora >= opciones.min_hora else (abierta, cubierta)
     alternativa = (
@@ -656,6 +844,22 @@ def _deposito(f: Ficha, apuestas, opciones: Opciones) -> Estrategia:
 # --- Selección -------------------------------------------------------------
 
 
+def sin_repetidas(fichas: list[Ficha]) -> list[Ficha]:
+    """La misma oferta recibida en varias direcciones cuenta una vez (RF-2)."""
+    unicas = {}
+    for f in fichas:
+        unicas.setdefault(replace(f, casa=normalizar(f.casa), recibido_en=""), f)
+    return list(unicas.values())
+
+
+def jugar(f: Ficha, apuestas, opciones: Opciones) -> Estrategia:
+    if f.tipo == "freebet":
+        return _freebet(f, apuestas)
+    if f.tipo == "deposito":
+        return _deposito(f, apuestas, opciones)
+    raise SinEstrategia(f"No hay estrategia para el tipo '{f.tipo}'.")
+
+
 def calcular(
     fichas: list[Ficha],
     partidos: list[dict],
@@ -665,35 +869,33 @@ def calcular(
 ) -> ResultadoEstrategias:
     """Estrategia de cada ficha `vale`, ordenadas por beneficio medio."""
     core.verificar_duplicados(partidos)
-    contexto = _Contexto(partidos, promos, hoy)
-    unicas = {}
-    for f in fichas:
-        unicas.setdefault(replace(f, casa=normalizar(f.casa), recibido_en=""), f)
+    contexto = Contexto(partidos, promos, hoy)
 
     estrategias, sin_calcular, sin_beneficio = [], [], 0
-    for f in unicas.values():
+    for f in sin_repetidas(fichas):
         if core.veredicto_ficha(f, hoy).estado != "vale":
             continue
         try:
-            if f.tipo == "freebet":
-                e = _freebet(f, contexto.apuestas(f.casa))
-            elif f.tipo == "deposito":
-                e = _deposito(f, contexto.apuestas(f.casa), opciones)
-            else:
-                raise _SinEstrategia(f"No hay estrategia para el tipo '{f.tipo}'.")
-        except _SinEstrategia as motivo:
+            e = jugar(f, contexto.apuestas(f.casa), opciones)
+        except PorElegir as eleccion:
+            for modo, forma in eleccion.formas:
+                aviso = f"Para incluirla en el plan: --jugar {f.casa}={modo}"
+                estrategias.append(replace(
+                    forma, avisos=forma.avisos + (aviso,) + avisos_generales(forma, contexto)))
+            continue
+        except SinEstrategia as motivo:
             sin_calcular.append((f, str(motivo)))
             continue
         if e.beneficio <= 0:
             sin_beneficio += 1
             continue
-        estrategias.append(replace(e, avisos=e.avisos + _avisos_generales(e, contexto)))
+        estrategias.append(replace(e, avisos=e.avisos + avisos_generales(e, contexto)))
 
     estrategias.sort(key=lambda e: (-e.beneficio, e.capital))
     return ResultadoEstrategias(estrategias, sin_calcular, sin_beneficio)
 
 
-def _avisos_generales(e: Estrategia, contexto: _Contexto) -> tuple[str, ...]:
+def avisos_generales(e: Estrategia, contexto: Contexto) -> tuple[str, ...]:
     avisos = []
     cubre = any(p.startswith("Cubrir") for p in e.pasos)
     if cubre and e.ficha.cobertura is None:

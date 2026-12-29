@@ -15,6 +15,7 @@ bonus       cuotas.json --casa Luckia --importe 50 --min 1.5   → apuesta de me
 multibonus  cuotas.json --bono Luckia:100:1.5 --bono Bet365:50:1.8   → rollover coordinado de 2-3 bonos
 fichas      ejemplos/fichas.json                  → qué promociones valen la pena y por qué
 estrategia  fichas.json cuotas.json                 → cómo jugar cada promoción y cuánto deja
+plan        fichas.json cuotas.json --capital 1000    → qué hacer, en qué orden y con cuánto
 --promo     Bet365,Winamax   (flag común)           → posiciona patas de ganar en casas con promo
 ```
 
@@ -106,6 +107,18 @@ capital y el número de apuestas. `--promos` es el catálogo de promociones fija
 (ventaja de 2 goles). `--max-apuestas`, `--min-hora` y `--minutos` ajustan cuándo
 compensa cubrir. Las probabilidades son estimaciones a partir de las cuotas.
 
+### `plan` — qué hacer, en qué orden y con cuánto dinero
+
+```bash
+python -m betting plan ejemplos/fichas-plan.json ejemplos/cuotas-estrategia.json \
+    --promos ejemplos/promos-fijas.json --hoy 2026-12-29
+```
+
+Elige qué promociones jugar sin superar `--capital` (1.000 € por defecto), cruza
+freebets y bonos de depósito cuando así se gana más y ordena las apuestas por fecha.
+Una casa puede quedar en dos resultados de un partido (con aviso), nunca en tres.
+Con `--limite Volerbet=80` parte las coberturas en varias apuestas.
+
 ### `--promo` — filtro de promociones
 
 Flag común a `compare`, `surebet`, `freebet` y `bonus`. Recibe las casas que
@@ -182,3 +195,4 @@ proyecto viven en [`docs/constitution.md`](./docs/constitution.md) y
 | 006 | Rollover coordinado | `multibonus` | [spec](./specs/006-multibono/spec.md) · [plan](./specs/006-multibono/plan.md) · [tasks](./specs/006-multibono/tasks.md) · [validación](./specs/006-multibono/validacion.md) |
 | 007 | Ficha de bono | `fichas` | [spec](./specs/007-ficha-bono/spec.md) · [plan](./specs/007-ficha-bono/plan.md) · [tasks](./specs/007-ficha-bono/tasks.md) · [validación](./specs/007-ficha-bono/validacion.md) |
 | 008 | Estrategia | `estrategia` | [spec](./specs/008-estrategia-promocion/spec.md) · [plan](./specs/008-estrategia-promocion/plan.md) · [tasks](./specs/008-estrategia-promocion/tasks.md) · [validación](./specs/008-estrategia-promocion/validacion.md) |
+| 009 | Planificador | `plan` | [spec](./specs/009-planificador/spec.md) · [plan](./specs/009-planificador/plan.md) · [tasks](./specs/009-planificador/tasks.md) · [validación](./specs/009-planificador/validacion.md) |

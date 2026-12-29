@@ -1430,6 +1430,8 @@ class Ficha:
     cuota_minima_freebet: Decimal | None = None
     titulo: str | None = None
     principal: bool | None = None
+    limite_en_saldo_real: bool | None = None
+    cubrir_por_horas: bool | None = None
 
 
 def _numero_ficha(dato: dict, campo: str, casa: str) -> Decimal | None:
@@ -1519,6 +1521,8 @@ def construir_ficha(dato: dict) -> Ficha:
         cobertura=cobertura,
         titulo=_opcional_de_tipo(dato, "titulo", casa, str),
         principal=_opcional_de_tipo(dato, "principal", casa, bool),
+        limite_en_saldo_real=_opcional_de_tipo(dato, "limite_en_saldo_real", casa, bool),
+        cubrir_por_horas=_opcional_de_tipo(dato, "cubrir_por_horas", casa, bool),
         sin_limite_apuesta=sin_limite,
         permite_repetir=_opcional_de_tipo(dato, "permite_repetir", casa, bool),
         restricciones=_opcional_de_tipo(dato, "restricciones", casa, str),

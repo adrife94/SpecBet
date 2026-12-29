@@ -24,7 +24,7 @@ Tests en `tests/test_estrategia.py`. `pytest -q`: 316 en verde.
 | RF-18 | test_promo_caducada_o_solo_real_en_la_freebet_no_cuenta |
 | RF-19 | test_promo_2_goles_suma_aparte |
 | RF-20 | test_cli_tabla_y_json |
-| RF-21 | test_promo_2_goles_suma_aparte, demo |
+| RF-21 | test_promo_2_goles_suma_aparte, test_no_muestra_aparte_lo_de_la_promo_fija |
 | RF-22 | test_solo_vale_duplicados_orden_y_restricciones |
 | RF-23 | test_beneficio_no_positivo_no_se_propone |
 | RF-24 | test_conversion_maxima_recorta |
@@ -36,6 +36,12 @@ Tests en `tests/test_estrategia.py`. `pytest -q`: 316 en verde.
 | RF-30 | test_cuota_maxima_de_la_ficha_y_tope_de_5 |
 | RF-31 | test_solo_vale_duplicados_orden_y_restricciones |
 | RF-32 | test_fuerte_prefiere_el_mejor_peor_caso |
+| RF-34 | test_aparca_en_varias_apuestas_por_el_limite, test_sin_marca_el_saldo_real_va_en_una_apuesta |
+| RF-35 | test_cubrir_por_horas_no_aplica_el_maximo |
+| RF-36 | test_un_partido_por_apuesta |
+| RF-37 | test_elige_cuanto_depositar |
+| RF-38 | test_capital_del_dia_que_mas_pide |
+| RF-39 | test_las_dos_formas_y_elige_el_usuario |
 | RF-33 | test_la_freebet_va_en_un_partido_posterior |
 
 ## Demo manual

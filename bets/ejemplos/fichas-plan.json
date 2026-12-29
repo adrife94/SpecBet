@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "fichas": [
+    {
+      "casa": "CasaA",
+      "tipo": "freebet",
+      "recibido_en": "uno@example.com",
+      "importe": 100,
+      "fecha_limite": "2027-01-31",
+      "titulo": "Freebet 100"
+    },
+    {
+      "casa": "CasaB",
+      "tipo": "freebet",
+      "recibido_en": "uno@example.com",
+      "importe": 100,
+      "fecha_limite": "2027-01-31",
+      "titulo": "Freebet 100"
+    },
+    {
+      "casa": "CasaC",
+      "tipo": "freebet",
+      "recibido_en": "uno@example.com",
+      "importe": 50,
+      "fecha_limite": "2027-01-31",
+      "titulo": "Freebet 50"
+    }
+  ]
+}

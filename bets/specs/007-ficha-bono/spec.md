@@ -37,6 +37,8 @@ calcula apuestas (eso es `bonus`, `freebet` y `multibonus`).
 | `sin_limite_apuesta` | `true` si el correo dice que no hay máximo por apuesta | no |
 | `permite_repetir` | Si cuentan varias apuestas a la misma selección | no |
 | `titulo` | Nombre corto de la oferta | no |
+| `cubrir_por_horas` | Cubrir aunque sean muchas apuestas, si compensa por hora | no |
+| `limite_en_saldo_real` | El máximo por apuesta vale también para el saldo real | no |
 | `principal` | `false` si es una oferta secundaria del correo, no la del asunto | no |
 | `restricciones` | Texto libre: deportes, mercados, solo simples… | no |
 | `conversion_maxima` | Tope de lo retirable, en veces el bono | no |

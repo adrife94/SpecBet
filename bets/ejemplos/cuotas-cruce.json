@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "partidos": [
+    {
+      "partido": "Everton vs Manchester City",
+      "fecha": "2027-01-09T16:00",
+      "cuotas": [
+        {
+          "casa": "PokerStars",
+          "1": 5.0
+        },
+        {
+          "casa": "SpeedyBet",
+          "1": 4.9
+        },
+        {
+          "casa": "Betinia",
+          "X": 4.2
+        },
+        {
+          "casa": "Interwetten",
+          "2": 1.63
+        },
+        {
+          "casa": "OlyBet",
+          "1": 4.8,
+          "X": 4.2
+        },
+        {
+          "casa": "Volerbet",
+          "2": 1.65
+        }
+      ]
+    }
+  ]
+}

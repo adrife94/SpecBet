@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "fichas": [
+    {
+      "casa": "PokerStars",
+      "tipo": "freebet",
+      "recibido_en": "uno@example.com",
+      "importe": 100,
+      "fecha_limite": "2027-01-31"
+    },
+    {
+      "casa": "SpeedyBet",
+      "tipo": "freebet",
+      "recibido_en": "uno@example.com",
+      "importe": 10,
+      "fecha_limite": "2027-01-31"
+    },
+    {
+      "casa": "Betinia",
+      "tipo": "freebet",
+      "recibido_en": "uno@example.com",
+      "importe": 75,
+      "fecha_limite": "2027-01-31"
+    },
+    {
+      "casa": "Interwetten",
+      "tipo": "deposito",
+      "recibido_en": "uno@example.com",
+      "importe": 75,
+      "fecha_limite": "2027-01-31",
+      "porcentaje": 100,
+      "rollover": 2,
+      "rollover_base": "bono",
+      "sin_limite_apuesta": true
+    }
+  ]
+}
