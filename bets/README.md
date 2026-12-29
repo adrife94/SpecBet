@@ -14,6 +14,7 @@ freebet     cuotas.json --casa Luckia --importe 10  → dónde cubrir una freebe
 bonus       cuotas.json --casa Luckia --importe 50 --min 1.5   → apuesta de menor coste para el rollover
 multibonus  cuotas.json --bono Luckia:100:1.5 --bono Bet365:50:1.8   → rollover coordinado de 2-3 bonos
 fichas      ejemplos/fichas.json                  → qué promociones valen la pena y por qué
+estrategia  fichas.json cuotas.json                 → cómo jugar cada promoción y cuánto deja
 --promo     Bet365,Winamax   (flag común)           → posiciona patas de ganar en casas con promo
 ```
 
@@ -93,6 +94,18 @@ cuántas se descartan. `--hoy` es opcional. Los campos de la ficha están en la
 [spec 007](./specs/007-ficha-bono/spec.md). Tu archivo real va en `datos/`, que
 git ignora.
 
+### `estrategia` — cómo jugar cada promoción
+
+```bash
+python -m betting estrategia ejemplos/fichas.json ejemplos/cuotas-estrategia.json \
+    --promos ejemplos/promos-fijas.json --hoy 2026-12-29
+```
+
+Para cada ficha que vale, da los pasos, el beneficio medio, el peor caso, el
+capital y el número de apuestas. `--promos` es el catálogo de promociones fijas
+(ventaja de 2 goles). `--max-apuestas`, `--min-hora` y `--minutos` ajustan cuándo
+compensa cubrir. Las probabilidades son estimaciones a partir de las cuotas.
+
 ### `--promo` — filtro de promociones
 
 Flag común a `compare`, `surebet`, `freebet` y `bonus`. Recibe las casas que
@@ -168,3 +181,4 @@ proyecto viven en [`docs/constitution.md`](./docs/constitution.md) y
 | 005 | Filtro de promociones | `--promo` | [spec](./specs/005-filtro-promo/spec.md) · [plan](./specs/005-filtro-promo/plan.md) · [tasks](./specs/005-filtro-promo/tasks.md) · [validación](./specs/005-filtro-promo/validacion.md) |
 | 006 | Rollover coordinado | `multibonus` | [spec](./specs/006-multibono/spec.md) · [plan](./specs/006-multibono/plan.md) · [tasks](./specs/006-multibono/tasks.md) · [validación](./specs/006-multibono/validacion.md) |
 | 007 | Ficha de bono | `fichas` | [spec](./specs/007-ficha-bono/spec.md) · [plan](./specs/007-ficha-bono/plan.md) · [tasks](./specs/007-ficha-bono/tasks.md) · [validación](./specs/007-ficha-bono/validacion.md) |
+| 008 | Estrategia | `estrategia` | [spec](./specs/008-estrategia-promocion/spec.md) · [plan](./specs/008-estrategia-promocion/plan.md) · [tasks](./specs/008-estrategia-promocion/tasks.md) · [validación](./specs/008-estrategia-promocion/validacion.md) |

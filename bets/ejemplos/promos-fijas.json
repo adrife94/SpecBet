@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "promos": [
+    {
+      "casa": "Bet365",
+      "tipo": "ventaja_2_goles",
+      "solo_saldo_real": true,
+      "aviso": "Puede anular pagos si ve apuestas que garantizan ganancia con sus promociones; comprueba que la oferta sigue activa."
+    },
+    {
+      "casa": "Winamax",
+      "tipo": "ventaja_2_goles",
+      "solo_saldo_real": true
+    },
+    {
+      "casa": "Volerbet",
+      "tipo": "ventaja_2_goles",
+      "solo_saldo_real": true
+    }
+  ]
+}

@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from betting import core, storage
+from betting import core, estrategia, storage
 from betting.core import MejorCuota, PartidoEvaluado, Reparto
 from betting.storage import ErrorDatos
 
@@ -199,6 +199,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emite el resultado como JSON reutilizable en vez de la tabla.",
     )
     fichas.set_defaults(func=_fichas)
+
+    plan = sub.add_parser(
+        "estrategia",
+        help="Cómo jugar cada promoción que vale y cuánto deja.",
+    )
+    plan.add_argument("fichas", help="Ruta al JSON de fichas de promociones.")
+    plan.add_argument("cuotas", help="Ruta al JSON de cuotas (Formato A).")
+    plan.add_argument("--promos", metavar="ARCHIVO", help="Catálogo de promociones fijas.")
+    plan.add_argument("--hoy", metavar="FECHA", help="Fecha de consulta (ISO 8601).")
+    plan.add_argument("--max-apuestas", type=int, default=10,
+                      help="Con más apuestas de rollover no se cubre (10).")
+    plan.add_argument("--min-hora", type=_no_negativo, default=Decimal("15"),
+                      help="Euros por hora para que compense cubrir (15).")
+    plan.add_argument("--minutos", type=_positivo, default=Decimal("5"),
+                      help="Minutos por apuesta cubierta (5).")
+    plan.add_argument("--json", action="store_true", help="Emite el resultado como JSON.")
+    plan.set_defaults(func=_estrategia)
     return parser
 
 
@@ -1319,6 +1336,15 @@ def _dos_decimales(valor: Decimal | None) -> str | None:
     return str(valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def _nombre_oferta(f) -> str:
+    partes = [f.casa]
+    if f.titulo:
+        partes.append(f.titulo)
+    if f.principal is False:
+        partes.append("(secundaria)")
+    return " · ".join(partes)
+
+
 def _cifras_rollover(v) -> str | None:
     if v.total_rollover is None:
         return None
@@ -1334,7 +1360,7 @@ def _tabla_fichas(resultado) -> str:
     lineas: list[str] = []
     for v in resultado.visibles:
         f = v.ficha
-        lineas.append(f"[{v.estado}] {f.casa} · {f.tipo} · {f.recibido_en}")
+        lineas.append(f"[{v.estado}] {_nombre_oferta(f)} · {f.tipo} · {f.recibido_en}")
         lineas.append(f"    {v.motivo}")
         cifras = _cifras_rollover(v)
         if cifras:
@@ -1352,6 +1378,8 @@ def _json_fichas(resultado) -> str:
     fichas = [
         {
             "casa": v.ficha.casa,
+            "titulo": v.ficha.titulo,
+            "principal": v.ficha.principal is not False,
             "tipo": v.ficha.tipo,
             "recibido_en": v.ficha.recibido_en,
             "importe": _dos_decimales(v.ficha.importe),
@@ -1367,6 +1395,100 @@ def _json_fichas(resultado) -> str:
     ]
     return json.dumps(
         {"version": 1, "fichas": fichas, "descartadas": resultado.descartadas},
+        ensure_ascii=False,
+        indent=2,
+    )
+
+
+def _no_negativo(texto: str) -> Decimal:
+    try:
+        valor = Decimal(texto)
+    except InvalidOperation:
+        raise argparse.ArgumentTypeError(f"no es un número: {texto!r}") from None
+    if not valor.is_finite() or valor < 0:
+        raise argparse.ArgumentTypeError(f"debe ser 0 o mayor: {texto!r}")
+    return valor
+
+
+def _positivo(texto: str) -> Decimal:
+    valor = _no_negativo(texto)
+    if valor == 0:
+        raise argparse.ArgumentTypeError("debe ser mayor que 0")
+    return valor
+
+
+def _estrategia(args: argparse.Namespace) -> int:
+    try:
+        hoy = _fecha_consulta(args.hoy)
+        fichas = [core.construir_ficha(d) for d in storage.cargar_fichas(args.fichas)]
+        partidos = storage.cargar(args.cuotas)
+        promos = []
+        if args.promos:
+            promos = [estrategia.construir_promo(d) for d in storage.cargar_promos(args.promos)]
+        opciones = estrategia.Opciones(args.max_apuestas, args.min_hora, args.minutos)
+        resultado = estrategia.calcular(fichas, partidos, promos, hoy, opciones)
+    except ErrorDatos as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    print(_json_estrategia(resultado) if args.json else _tabla_estrategia(resultado))
+    return 0
+
+
+def _porcentaje(prob: float | None) -> str:
+    return "no estimada" if prob is None else f"{prob:.0%}"
+
+
+def _tabla_estrategia(resultado) -> str:
+    lineas: list[str] = []
+    for i, e in enumerate(resultado.estrategias, 1):
+        lineas.append(f"{i}. {_nombre_oferta(e.ficha)} · {e.nombre} · {e.ficha.recibido_en}")
+        lineas.append(
+            f"   Beneficio medio {_dos_decimales(e.beneficio)} € · peor caso "
+            f"{_dos_decimales(e.peor)} € · sin beneficio: {_porcentaje(e.prob_sin_beneficio)}"
+        )
+        if e.promo:
+            lineas.append(f"   De la promo fija (de media): {_dos_decimales(e.promo)} €")
+        lineas.append(f"   Capital en otras casas {_dos_decimales(e.capital)} € · apuestas: {e.apuestas}")
+        lineas.extend(f"   > {paso}" for paso in e.pasos)
+        lineas.extend(f"   - {aviso}" for aviso in e.avisos)
+        if e.alternativa:
+            lineas.append(f"   Alternativa: {e.alternativa}")
+    if not resultado.estrategias:
+        lineas.append("No hay ninguna estrategia que proponer.")
+    for ficha, motivo in resultado.sin_calcular:
+        lineas.append(f"Sin calcular: {_nombre_oferta(ficha)} · {ficha.tipo}: {motivo}")
+    if resultado.sin_beneficio:
+        lineas.append(f"Sin beneficio esperado: {resultado.sin_beneficio}")
+    lineas.append("Verifica las cuotas antes de apostar y apuesta primero en la casa de la promoción.")
+    return "\n".join(lineas)
+
+
+def _json_estrategia(resultado) -> str:
+    return json.dumps(
+        {
+            "version": 1,
+            "estrategias": [
+                {
+                    "casa": e.ficha.casa,
+                    "recibido_en": e.ficha.recibido_en,
+                    "estrategia": e.nombre,
+                    "beneficio": _dos_decimales(e.beneficio),
+                    "promo_fija": _dos_decimales(e.promo),
+                    "peor": _dos_decimales(e.peor),
+                    "prob_sin_beneficio": e.prob_sin_beneficio,
+                    "capital": _dos_decimales(e.capital),
+                    "apuestas": e.apuestas,
+                    "pasos": list(e.pasos),
+                    "avisos": list(e.avisos),
+                    "alternativa": e.alternativa,
+                }
+                for e in resultado.estrategias
+            ],
+            "sin_calcular": [
+                {"casa": f.casa, "tipo": f.tipo, "motivo": m} for f, m in resultado.sin_calcular
+            ],
+            "sin_beneficio": resultado.sin_beneficio,
+        },
         ensure_ascii=False,
         indent=2,
     )

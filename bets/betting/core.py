@@ -1426,6 +1426,10 @@ class Ficha:
     restricciones: str | None = None
     conversion_maxima: Decimal | None = None
     fecha_limite: datetime | None = None
+    cobertura: str | None = None
+    cuota_minima_freebet: Decimal | None = None
+    titulo: str | None = None
+    principal: bool | None = None
 
 
 def _numero_ficha(dato: dict, campo: str, casa: str) -> Decimal | None:
@@ -1474,7 +1478,7 @@ def construir_ficha(dato: dict) -> Ficha:
     numeros = {}
     for campo in (
         "importe", "porcentaje", "apuesta_minima", "apuesta_maxima_rollover",
-        "conversion_maxima", "cuota_minima", "cuota_maxima", "rollover",
+        "conversion_maxima", "cuota_minima", "cuota_maxima", "cuota_minima_freebet", "rollover",
     ):
         numero = _numero_ficha(dato, campo, casa)
         if numero is not None:
@@ -1494,6 +1498,12 @@ def construir_ficha(dato: dict) -> Ficha:
             f"En la ficha de '{casa}', 'rollover_base' debe ser 'bono' o 'deposito_y_bono'."
         )
 
+    cobertura = dato.get("cobertura")
+    if cobertura not in (None, "permitida", "prohibida"):
+        raise ErrorDatos(
+            f"En la ficha de '{casa}', 'cobertura' debe ser 'permitida' o 'prohibida'."
+        )
+
     sin_limite = _opcional_de_tipo(dato, "sin_limite_apuesta", casa, bool)
     if sin_limite and numeros["apuesta_maxima_rollover"] is not None:
         raise ErrorDatos(
@@ -1506,6 +1516,9 @@ def construir_ficha(dato: dict) -> Ficha:
         recibido_en=dato["recibido_en"].strip(),
         requiere_dinero=_opcional_de_tipo(dato, "requiere_dinero", casa, bool),
         rollover_base=base,
+        cobertura=cobertura,
+        titulo=_opcional_de_tipo(dato, "titulo", casa, str),
+        principal=_opcional_de_tipo(dato, "principal", casa, bool),
         sin_limite_apuesta=sin_limite,
         permite_repetir=_opcional_de_tipo(dato, "permite_repetir", casa, bool),
         restricciones=_opcional_de_tipo(dato, "restricciones", casa, str),
@@ -1682,5 +1695,8 @@ def evaluar_fichas(fichas: list[Ficha], hoy: datetime) -> ResultadoFichas:
     """Quita duplicadas, evalúa y ordena: `vale`, luego `pendiente` (RF-12, RF-18)."""
     unicas = list(dict.fromkeys(fichas))
     veredictos = [veredicto_ficha(f, hoy) for f in unicas]
-    visibles = [v for estado in ("vale", "pendiente") for v in veredictos if v.estado == estado]
+    principales_primero = sorted(veredictos, key=lambda v: v.ficha.principal is False)
+    visibles = [
+        v for estado in ("vale", "pendiente") for v in principales_primero if v.estado == estado
+    ]
     return ResultadoFichas(visibles=visibles, descartadas=len(veredictos) - len(visibles))

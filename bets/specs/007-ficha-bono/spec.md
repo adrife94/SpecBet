@@ -36,6 +36,8 @@ calcula apuestas (eso es `bonus`, `freebet` y `multibonus`).
 | `apuesta_maxima_rollover` | Importe máximo por apuesta que cuenta para el rollover | no |
 | `sin_limite_apuesta` | `true` si el correo dice que no hay máximo por apuesta | no |
 | `permite_repetir` | Si cuentan varias apuestas a la misma selección | no |
+| `titulo` | Nombre corto de la oferta | no |
+| `principal` | `false` si es una oferta secundaria del correo, no la del asunto | no |
 | `restricciones` | Texto libre: deportes, mercados, solo simples… | no |
 | `conversion_maxima` | Tope de lo retirable, en veces el bono | no |
 | `fecha_limite` | Caducidad (ISO 8601) | no |
@@ -43,7 +45,8 @@ calcula apuestas (eso es `bonus`, `freebet` y `multibonus`).
 Un dato que el correo no diga se **omite**; no se supone.
 
 Al rellenar las fichas:
-- Un correo con varias ofertas da una ficha por oferta.
+- Un correo con varias ofertas da una ficha por oferta. La del asunto es la
+  principal; las demás se marcan con `principal: false`. No se mezclan sus datos.
 - Un plazo relativo ("válida 48 h") se cuenta desde el envío original de la casa,
   no desde el reenvío, y se guarda ya como `fecha_limite`.
 - Lo que solo se recibe si la apuesta pierde es `reembolso`, aunque se pague en
@@ -109,6 +112,9 @@ Al rellenar las fichas:
 - RF-26: SI una ficha indica a la vez `apuesta_maxima_rollover` y
   `sin_limite_apuesta` verdadero, ENTONCES EL SISTEMA aborta con un mensaje de
   error y salida distinta de 0.
+- RF-27: CUANDO muestre fichas con el mismo veredicto, EL SISTEMA pone antes las
+  principales que las secundarias.
+- RF-28: DONDE una ficha tenga `titulo` o sea secundaria, EL SISTEMA lo indica.
 
 ## Requisitos no funcionales
 - Importes, porcentajes y cuotas con `Decimal` (constitución nº 8).

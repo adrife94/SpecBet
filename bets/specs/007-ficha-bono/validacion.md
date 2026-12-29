@@ -31,6 +31,8 @@ Tests en `tests/test_storage_fichas.py`, `tests/test_core_fichas.py` y
 | RF-24 | test_total_apuestas_y_por_dia_verificado_a_mano, test_si_permite_repetir_no_avisa |
 | RF-25 | test_tabla_sin_detallar_las_descartadas (cli) |
 | RF-26 | test_valores_no_validos |
+| RF-27 | test_principales_antes_y_marcadas |
+| RF-28 | test_principales_antes_y_marcadas |
 
 ## Demo manual
 `python -m betting fichas ejemplos/fichas.json --hoy 2026-12-29`: muestra CasaA,

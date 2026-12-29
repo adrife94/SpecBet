@@ -73,3 +73,14 @@ def test_entradas_no_validas(tmp_path, capsys):
     assert main(["fichas", _archivo(tmp_path, mala)]) == 1
     assert main(["fichas", _archivo(tmp_path), "--hoy", "ayer"]) == 1
     assert "Error" in capsys.readouterr().err
+
+
+def test_principales_antes_y_marcadas(tmp_path, capsys):
+    base = {"casa": "A", "tipo": "freebet", "recibido_en": "a@example.com"}
+    datos = {"fichas": [
+        {**base, "importe": 20, "titulo": "Club", "principal": False},
+        {**base, "importe": 5, "titulo": "La Liga"},
+    ]}
+    assert main(["fichas", _archivo(tmp_path, datos)]) == 0
+    salida = capsys.readouterr().out
+    assert salida.index("A · La Liga") < salida.index("A · Club · (secundaria)")

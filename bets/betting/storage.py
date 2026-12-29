@@ -244,3 +244,23 @@ def cargar_fichas(ruta: str | Path) -> list[dict]:
             if not isinstance(valor, str) or not valor.strip():
                 raise ErrorDatos(f"En '{ruta}', {posicion} no tiene '{campo}'.")
     return datos["fichas"]
+
+
+def cargar_promos(ruta: str | Path) -> list[dict]:
+    """Carga el catálogo de promociones fijas (spec 008)."""
+    ruta = Path(ruta)
+    try:
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError) as exc:
+        raise ErrorDatos(f"No se pudo leer el catálogo '{ruta}': {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise ErrorDatos(f"El catálogo '{ruta}' no es JSON válido: {exc}") from exc
+
+    if not isinstance(datos, dict) or not isinstance(datos.get("promos"), list):
+        raise ErrorDatos(f"El archivo '{ruta}' debe ser un objeto con una lista 'promos'.")
+    for promo in datos["promos"]:
+        if not isinstance(promo, dict) or not str(promo.get("casa") or "").strip():
+            raise ErrorDatos(f"En '{ruta}', cada promoción necesita una 'casa'.")
+        if promo.get("tipo") != "ventaja_2_goles":
+            raise ErrorDatos(f"En '{ruta}', el tipo de promoción debe ser 'ventaja_2_goles'.")
+    return datos["promos"]
