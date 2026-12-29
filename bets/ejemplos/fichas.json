@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "fichas": [
+    { "casa": "CasaA", "tipo": "deposito", "recibido_en": "uno@example.com",
+      "importe": 200, "porcentaje": 100, "rollover": 6, "rollover_base": "deposito_y_bono",
+      "cuota_minima": 2, "apuesta_maxima_rollover": 50, "conversion_maxima": 5,
+      "fecha_limite": "2027-01-31" },
+    { "casa": "CasaB", "tipo": "freebet", "recibido_en": "uno@example.com",
+      "importe": 100, "requiere_dinero": true },
+    { "casa": "CasaC", "tipo": "deposito", "recibido_en": "dos@example.com",
+      "importe": 100, "porcentaje": 100, "rollover": 6, "rollover_base": "bono",
+      "sin_limite_apuesta": true, "fecha_limite": "2027-01-15" },
+    { "casa": "CasaD", "tipo": "deposito", "recibido_en": "dos@example.com",
+      "importe": 100, "porcentaje": 50 },
+    { "casa": "CasaE", "tipo": "deposito", "recibido_en": "dos@example.com",
+      "importe": 50, "porcentaje": 25 },
+    { "casa": "CasaF", "tipo": "freebet", "recibido_en": "uno@example.com", "importe": 2 },
+    { "casa": "CasaG", "tipo": "torneo", "recibido_en": "uno@example.com", "importe": 1000 },
+    { "casa": "CasaH", "tipo": "freebet", "recibido_en": "uno@example.com",
+      "importe": 50, "fecha_limite": "2026-12-28" }
+  ]
+}

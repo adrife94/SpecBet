@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import itertools
+import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 
 from betting.storage import ErrorDatos
@@ -1394,3 +1395,292 @@ def posicion_promo_cobertura(
     if not casas:
         return None
     return _mejor_cuota(partido, resultado, casas)
+
+
+# --- Spec 007: fichas de promociones ---------------------------------------
+
+TIPOS_FICHA: tuple[str, ...] = (
+    "freebet", "deposito", "reembolso", "casino", "torneo", "quiniela", "otro",
+)
+BASES_ROLLOVER: tuple[str, ...] = ("bono", "deposito_y_bono")
+
+
+@dataclass(frozen=True)
+class Ficha:
+    """Condiciones de una promoción. `None` = el correo no lo dice."""
+
+    casa: str
+    tipo: str
+    recibido_en: str
+    importe: Decimal | None = None
+    porcentaje: Decimal | None = None
+    apuesta_minima: Decimal | None = None
+    requiere_dinero: bool | None = None
+    cuota_minima: Decimal | None = None
+    cuota_maxima: Decimal | None = None
+    rollover: Decimal | None = None
+    rollover_base: str | None = None
+    apuesta_maxima_rollover: Decimal | None = None
+    sin_limite_apuesta: bool | None = None
+    permite_repetir: bool | None = None
+    restricciones: str | None = None
+    conversion_maxima: Decimal | None = None
+    fecha_limite: datetime | None = None
+
+
+def _numero_ficha(dato: dict, campo: str, casa: str) -> Decimal | None:
+    valor = dato.get(campo)
+    if valor is None:
+        return None
+    error = f"En la ficha de '{casa}', '{campo}' no es un número válido: {valor!r}."
+    if isinstance(valor, bool) or not isinstance(valor, (int, str, Decimal)):
+        raise ErrorDatos(error)
+    try:
+        numero = Decimal(valor)
+    except InvalidOperation as exc:
+        raise ErrorDatos(error) from exc
+    if not numero.is_finite():
+        raise ErrorDatos(error)
+    return numero
+
+
+def _opcional_de_tipo(dato: dict, campo: str, casa: str, tipo: type):
+    valor = dato.get(campo)
+    if valor is not None and not isinstance(valor, tipo):
+        esperado = "true o false" if tipo is bool else "un texto"
+        raise ErrorDatos(f"En la ficha de '{casa}', '{campo}' debe ser {esperado}.")
+    return valor
+
+
+def _fecha_limite_ficha(valor: object, casa: str) -> datetime | None:
+    """Fecha sin hora → final de ese día (RF-3). Se ignoran las zonas horarias."""
+    fecha = _parse_fecha(valor, f"La fecha límite de la ficha de '{casa}'")
+    if fecha is None:
+        return None
+    try:
+        solo_dia = date.fromisoformat(valor)
+    except ValueError:
+        return fecha.replace(tzinfo=None)
+    return datetime.combine(solo_dia, time.max)
+
+
+def construir_ficha(dato: dict) -> Ficha:
+    """Valida y normaliza una ficha (RF-14, RF-19, RF-26)."""
+    casa = dato["casa"].strip()
+    tipo = dato["tipo"].strip()
+    if tipo not in TIPOS_FICHA:
+        raise ErrorDatos(f"En la ficha de '{casa}', el tipo '{tipo}' no es conocido.")
+
+    numeros = {}
+    for campo in (
+        "importe", "porcentaje", "apuesta_minima", "apuesta_maxima_rollover",
+        "conversion_maxima", "cuota_minima", "cuota_maxima", "rollover",
+    ):
+        numero = _numero_ficha(dato, campo, casa)
+        if numero is not None:
+            if campo.startswith("cuota"):
+                valido, regla = numero > 1, "mayor que 1"
+            elif campo == "rollover":
+                valido, regla = numero >= 0, "0 o mayor"
+            else:
+                valido, regla = numero > 0, "mayor que 0"
+            if not valido:
+                raise ErrorDatos(f"En la ficha de '{casa}', '{campo}' debe ser {regla}.")
+        numeros[campo] = numero
+
+    base = dato.get("rollover_base")
+    if base is not None and base not in BASES_ROLLOVER:
+        raise ErrorDatos(
+            f"En la ficha de '{casa}', 'rollover_base' debe ser 'bono' o 'deposito_y_bono'."
+        )
+
+    sin_limite = _opcional_de_tipo(dato, "sin_limite_apuesta", casa, bool)
+    if sin_limite and numeros["apuesta_maxima_rollover"] is not None:
+        raise ErrorDatos(
+            f"La ficha de '{casa}' indica apuesta máxima y a la vez que no hay límite."
+        )
+
+    return Ficha(
+        casa=casa,
+        tipo=tipo,
+        recibido_en=dato["recibido_en"].strip(),
+        requiere_dinero=_opcional_de_tipo(dato, "requiere_dinero", casa, bool),
+        rollover_base=base,
+        sin_limite_apuesta=sin_limite,
+        permite_repetir=_opcional_de_tipo(dato, "permite_repetir", casa, bool),
+        restricciones=_opcional_de_tipo(dato, "restricciones", casa, str),
+        fecha_limite=_fecha_limite_ficha(dato.get("fecha_limite"), casa),
+        **numeros,
+    )
+
+
+_MINIMO_EUR = Decimal("5")
+_MINIMO_PORCENTAJE = Decimal("50")
+_MAXIMO_ROLLOVER_BONO = Decimal("6")
+_MAXIMO_ROLLOVER_TOTAL = Decimal("12")
+
+
+@dataclass(frozen=True)
+class Veredicto:
+    """Veredicto de una ficha, con su motivo y, si vale, sus avisos y cifras."""
+
+    ficha: Ficha
+    estado: str
+    motivo: str
+    avisos: tuple[str, ...] = ()
+    total_rollover: Decimal | None = None
+    apuestas_minimas: int | None = None
+    apuestas_por_dia: int | None = None
+
+
+@dataclass
+class ResultadoFichas:
+    """Las fichas que se muestran (`vale` y `pendiente`) y cuántas se descartan."""
+
+    visibles: list[Veredicto]
+    descartadas: int
+
+
+def _pendiente(*faltan: str) -> tuple[str, str]:
+    return "pendiente", "Faltan datos: " + ", ".join(faltan) + "."
+
+
+def _regla_freebet(f: Ficha) -> tuple[str, str]:
+    if f.importe is None:
+        return _pendiente("importe")
+    if f.importe < _MINIMO_EUR:
+        return "no vale", "Freebet de menos de 5 €."
+    return "vale", "Freebet de 5 € o más."
+
+
+def _regla_reembolso(f: Ficha) -> tuple[str, str]:
+    if f.porcentaje is not None and f.porcentaje != 100:
+        return "no vale", "El reembolso no es del 100 %."
+    if f.importe is not None and f.importe <= _MINIMO_EUR:
+        return "no vale", "Reembolso de 5 € o menos."
+    faltan = [n for n, v in (("porcentaje", f.porcentaje), ("importe", f.importe)) if v is None]
+    if faltan:
+        return _pendiente(*faltan)
+    return "vale", "Reembolso del 100 % por más de 5 €."
+
+
+def _regla_deposito(f: Ficha) -> tuple[str, str]:
+    p, r, base = f.porcentaje, f.rollover, f.rollover_base
+    if p is not None and p < _MINIMO_PORCENTAJE:
+        return "no vale", "Bono de depósito inferior al 50 %."
+    if r is not None and r > 0:
+        falla_bono = r > _MAXIMO_ROLLOVER_BONO
+        # total en veces el bono = r · (1 + 100/p) = r · (p + 100) / p
+        if p is None:
+            falla_total = r > _MAXIMO_ROLLOVER_TOTAL
+        else:
+            falla_total = r * (p + 100) > _MAXIMO_ROLLOVER_TOTAL * p
+        falla = {"bono": falla_bono, "deposito_y_bono": falla_total,
+                 None: falla_bono and falla_total}[base]
+        if falla:
+            return "no vale", "Rollover por encima del máximo aceptado."
+    faltan = []
+    if p is None:
+        faltan.append("porcentaje")
+    if r is None:
+        faltan.append("rollover")
+    elif r > 0 and base is None:
+        faltan.append("base del rollover (bono o depósito y bono)")
+    if faltan:
+        return _pendiente(*faltan)
+    return "vale", "Bono de depósito del 50 % o más con rollover aceptable."
+
+
+def _regla_casino(f: Ficha) -> tuple[str, str]:
+    if f.requiere_dinero:
+        return "no vale", "Casino que exige jugar dinero propio."
+    if f.importe is not None and f.importe < _MINIMO_EUR:
+        return "no vale", "Regalo de casino de menos de 5 €."
+    faltan = []
+    if f.requiere_dinero is None:
+        faltan.append("si exige dinero propio")
+    if f.importe is None:
+        faltan.append("importe")
+    if faltan:
+        return _pendiente(*faltan)
+    return "vale", "Casino gratis por 5 € o más."
+
+
+_REGLAS_FICHA = {
+    "freebet": _regla_freebet,
+    "deposito": _regla_deposito,
+    "reembolso": _regla_reembolso,
+    "casino": _regla_casino,
+    "torneo": lambda f: ("no vale", "Los torneos no interesan."),
+    "quiniela": lambda f: ("no vale", "Las quinielas no interesan."),
+    "otro": lambda f: ("pendiente", "Tipo de promoción no previsto: revísala."),
+}
+
+
+def _euros(valor: Decimal) -> str:
+    """Importe sin ceros sobrantes, para los textos de aviso."""
+    return format(valor.normalize(), "f")
+
+
+def _detalle_vale(f: Ficha, hoy: datetime) -> dict:
+    """Avisos y cifras de rollover de una ficha que vale (RF-13, RF-17, RF-22..24)."""
+    avisos: list[str] = []
+    total = minimas = por_dia = None
+    if f.fecha_limite is None:
+        avisos.append("No se ha podido comprobar la fecha límite.")
+    if f.conversion_maxima is None:
+        avisos.append("No se ha podido comprobar la conversión máxima.")
+    elif f.tipo == "deposito":
+        avisos.append(
+            "Tiene conversión máxima: se juega con una estrategia distinta. "
+            f"Tope: {_euros(f.conversion_maxima)} veces el bono."
+        )
+
+    if f.rollover is not None and f.rollover > 0:
+        if f.importe is not None:
+            if f.rollover_base == "bono":
+                total = f.rollover * f.importe
+            elif f.rollover_base == "deposito_y_bono" and f.porcentaje is not None:
+                total = f.rollover * f.importe * (f.porcentaje + 100) / f.porcentaje
+
+        maxima = f.apuesta_maxima_rollover
+        if maxima is not None:
+            avisos.append(f"Hay límite de {_euros(maxima)} € por apuesta.")
+            if total is not None:
+                minimas = math.ceil(total / maxima)
+                if f.fecha_limite is not None:
+                    dias = (f.fecha_limite.date() - hoy.date()).days + 1
+                    por_dia = math.ceil(minimas / dias)
+        elif f.sin_limite_apuesta:
+            avisos.append("Es un bono sin límite por apuesta.")
+        else:
+            avisos.append(
+                "Falta el dato de la apuesta máxima: cambia la forma de jugar el bono."
+            )
+
+    if f.apuesta_maxima_rollover is not None and not f.permite_repetir:
+        avisos.append("Hacen falta selecciones distintas en cada apuesta.")
+
+    return {
+        "avisos": tuple(avisos),
+        "total_rollover": total,
+        "apuestas_minimas": minimas,
+        "apuestas_por_dia": por_dia,
+    }
+
+
+def veredicto_ficha(ficha: Ficha, hoy: datetime) -> Veredicto:
+    """Aplica los criterios a una ficha: primero la caducidad, luego el tipo (RF-11)."""
+    if ficha.fecha_limite is not None and ficha.fecha_limite < hoy:
+        return Veredicto(ficha, "caducada", "Ha pasado la fecha límite.")
+    estado, motivo = _REGLAS_FICHA[ficha.tipo](ficha)
+    detalle = _detalle_vale(ficha, hoy) if estado == "vale" else {}
+    return Veredicto(ficha, estado, motivo, **detalle)
+
+
+def evaluar_fichas(fichas: list[Ficha], hoy: datetime) -> ResultadoFichas:
+    """Quita duplicadas, evalúa y ordena: `vale`, luego `pendiente` (RF-12, RF-18)."""
+    unicas = list(dict.fromkeys(fichas))
+    veredictos = [veredicto_ficha(f, hoy) for f in unicas]
+    visibles = [v for estado in ("vale", "pendiente") for v in veredictos if v.estado == estado]
+    return ResultadoFichas(visibles=visibles, descartadas=len(veredictos) - len(visibles))

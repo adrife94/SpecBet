@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from betting import core, storage
@@ -181,6 +182,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emite el resultado como JSON reutilizable en vez de la tabla.",
     )
     multibonus.set_defaults(func=_multibonus)
+
+    fichas = sub.add_parser(
+        "fichas",
+        help="Qué promociones valen la pena, a partir de sus fichas.",
+    )
+    fichas.add_argument("archivo", help="Ruta al JSON de fichas de promociones.")
+    fichas.add_argument(
+        "--hoy",
+        metavar="FECHA",
+        help="Fecha de consulta (ISO 8601). Por defecto, la del equipo.",
+    )
+    fichas.add_argument(
+        "--json",
+        action="store_true",
+        help="Emite el resultado como JSON reutilizable en vez de la tabla.",
+    )
+    fichas.set_defaults(func=_fichas)
     return parser
 
 
@@ -1272,6 +1290,86 @@ def _json_multibono(resultado) -> str:
         "descartes": [{"partido": d.partido, "motivo": d.motivo} for d in resultado.descartes],
     }
     return json.dumps(datos, ensure_ascii=False, indent=2)
+
+
+def _fichas(args: argparse.Namespace) -> int:
+    try:
+        hoy = _fecha_consulta(args.hoy)
+        fichas = [core.construir_ficha(d) for d in storage.cargar_fichas(args.archivo)]
+    except ErrorDatos as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    resultado = core.evaluar_fichas(fichas, hoy)
+    print(_json_fichas(resultado) if args.json else _tabla_fichas(resultado))
+    return 0
+
+
+def _fecha_consulta(texto: str | None) -> datetime:
+    if texto is None:
+        return datetime.now()
+    try:
+        return datetime.fromisoformat(texto).replace(tzinfo=None)
+    except ValueError as exc:
+        raise ErrorDatos(f"--hoy no es una fecha válida (usa ISO 8601): {texto!r}.") from exc
+
+
+def _dos_decimales(valor: Decimal | None) -> str | None:
+    if valor is None:
+        return None
+    return str(valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def _cifras_rollover(v) -> str | None:
+    if v.total_rollover is None:
+        return None
+    partes = [f"Total a apostar: {_dos_decimales(v.total_rollover)} €"]
+    if v.apuestas_minimas is not None:
+        partes.append(f"mínimo {v.apuestas_minimas} apuestas")
+    if v.apuestas_por_dia is not None:
+        partes.append(f"{v.apuestas_por_dia} por día")
+    return " · ".join(partes)
+
+
+def _tabla_fichas(resultado) -> str:
+    lineas: list[str] = []
+    for v in resultado.visibles:
+        f = v.ficha
+        lineas.append(f"[{v.estado}] {f.casa} · {f.tipo} · {f.recibido_en}")
+        lineas.append(f"    {v.motivo}")
+        cifras = _cifras_rollover(v)
+        if cifras:
+            lineas.append(f"    {cifras}")
+        if f.restricciones:
+            lineas.append(f"    Restricciones: {f.restricciones}")
+        lineas.extend(f"    - {aviso}" for aviso in v.avisos)
+    if not resultado.visibles:
+        lineas.append("No hay ninguna promoción que mostrar.")
+    lineas.append(f"Descartadas: {resultado.descartadas}")
+    return "\n".join(lineas)
+
+
+def _json_fichas(resultado) -> str:
+    fichas = [
+        {
+            "casa": v.ficha.casa,
+            "tipo": v.ficha.tipo,
+            "recibido_en": v.ficha.recibido_en,
+            "importe": _dos_decimales(v.ficha.importe),
+            "veredicto": v.estado,
+            "motivo": v.motivo,
+            "avisos": list(v.avisos),
+            "restricciones": v.ficha.restricciones,
+            "total_rollover": _dos_decimales(v.total_rollover),
+            "apuestas_minimas": v.apuestas_minimas,
+            "apuestas_por_dia": v.apuestas_por_dia,
+        }
+        for v in resultado.visibles
+    ]
+    return json.dumps(
+        {"version": 1, "fichas": fichas, "descartadas": resultado.descartadas},
+        ensure_ascii=False,
+        indent=2,
+    )
 
 
 def _forzar_utf8() -> None:

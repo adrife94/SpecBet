@@ -212,3 +212,35 @@ def cargar_bonos(ruta: str | Path) -> list[dict]:
         if bono.get("importe") is None:
             raise ErrorDatos(f"En '{ruta}', el bono de '{casa}' no tiene 'importe'.")
     return bonos
+
+
+def cargar_fichas(ruta: str | Path) -> list[dict]:
+    """Carga el JSON de fichas de promociones (spec 007).
+
+    Valida la estructura y los campos obligatorios de cada ficha; el resto lo
+    valida `core.construir_ficha`. Los números se cargan como `Decimal`. Lanza
+    `ErrorDatos` si algo falla.
+    """
+    ruta = Path(ruta)
+    try:
+        texto = ruta.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise ErrorDatos(f"No se pudo leer el archivo de fichas '{ruta}': {exc}") from exc
+
+    try:
+        datos = json.loads(texto, parse_float=Decimal)
+    except json.JSONDecodeError as exc:
+        raise ErrorDatos(f"El archivo de fichas '{ruta}' no es JSON válido: {exc}") from exc
+
+    if not isinstance(datos, dict) or not isinstance(datos.get("fichas"), list):
+        raise ErrorDatos(f"El archivo '{ruta}' debe ser un objeto con una lista 'fichas'.")
+
+    for indice, ficha in enumerate(datos["fichas"]):
+        posicion = f"la ficha nº {indice + 1}"
+        if not isinstance(ficha, dict):
+            raise ErrorDatos(f"En '{ruta}', {posicion} debe ser un objeto.")
+        for campo in ("casa", "tipo", "recibido_en"):
+            valor = ficha.get(campo)
+            if not isinstance(valor, str) or not valor.strip():
+                raise ErrorDatos(f"En '{ruta}', {posicion} no tiene '{campo}'.")
+    return datos["fichas"]

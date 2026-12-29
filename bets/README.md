@@ -13,6 +13,7 @@ surebet     comparacion.json --inversion 100        → reparto de una inversió
 freebet     cuotas.json --casa Luckia --importe 10  → dónde cubrir una freebet, su valor y % de conversión
 bonus       cuotas.json --casa Luckia --importe 50 --min 1.5   → apuesta de menor coste para el rollover
 multibonus  cuotas.json --bono Luckia:100:1.5 --bono Bet365:50:1.8   → rollover coordinado de 2-3 bonos
+fichas      ejemplos/fichas.json                  → qué promociones valen la pena y por qué
 --promo     Bet365,Winamax   (flag común)           → posiciona patas de ganar en casas con promo
 ```
 
@@ -80,6 +81,18 @@ Coordina 2 o 3 bonos (`--bono CASA:IMPORTE:MIN`, repetible, o `--bonos ARCHIVO`)
 cada uno entero en un resultado y rellenando con dinero real, ordenado por % de
 pérdida. `--apalancamiento FECHA` descarta los partidos posteriores.
 
+### `fichas` — qué promociones valen la pena
+
+```bash
+python -m betting fichas ejemplos/fichas.json --hoy 2026-12-29
+```
+
+Aplica los criterios a cada ficha y muestra las que valen o están pendientes,
+con sus avisos y, si hay rollover, el total a apostar; de las demás solo cuenta
+cuántas se descartan. `--hoy` es opcional. Los campos de la ficha están en la
+[spec 007](./specs/007-ficha-bono/spec.md). Tu archivo real va en `datos/`, que
+git ignora.
+
 ### `--promo` — filtro de promociones
 
 Flag común a `compare`, `surebet`, `freebet` y `bonus`. Recibe las casas que
@@ -120,7 +133,7 @@ bets/
 ├── AGENTS.md              # Contexto e instrucciones para el agente
 ├── docs/
 │   └── constitution.md    # Principios innegociables del proyecto
-├── specs/                 # Una especificación por funcionalidad (001–006)
+├── specs/                 # Una especificación por funcionalidad (001–007)
 │   └── NNN-.../           #   spec.md · plan.md · tasks.md · validacion.md
 ├── betting/
 │   ├── __main__.py        # python -m betting
@@ -154,3 +167,4 @@ proyecto viven en [`docs/constitution.md`](./docs/constitution.md) y
 | 004 | Rollover de un bono | `bonus` | [spec](./specs/004-bonus/spec.md) · [plan](./specs/004-bonus/plan.md) · [tasks](./specs/004-bonus/tasks.md) · [validación](./specs/004-bonus/validacion.md) |
 | 005 | Filtro de promociones | `--promo` | [spec](./specs/005-filtro-promo/spec.md) · [plan](./specs/005-filtro-promo/plan.md) · [tasks](./specs/005-filtro-promo/tasks.md) · [validación](./specs/005-filtro-promo/validacion.md) |
 | 006 | Rollover coordinado | `multibonus` | [spec](./specs/006-multibono/spec.md) · [plan](./specs/006-multibono/plan.md) · [tasks](./specs/006-multibono/tasks.md) · [validación](./specs/006-multibono/validacion.md) |
+| 007 | Ficha de bono | `fichas` | [spec](./specs/007-ficha-bono/spec.md) · [plan](./specs/007-ficha-bono/plan.md) · [tasks](./specs/007-ficha-bono/tasks.md) · [validación](./specs/007-ficha-bono/validacion.md) |
