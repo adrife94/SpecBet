@@ -16,7 +16,6 @@ Tests en `tests/test_planificador.py`. `pytest -q`: 332 en verde.
 | RF-16 | test_cruza_mas_de_cinco |
 | RF-9 | test_cli, demo |
 | RF-10, RF-11 | test_cli |
-| RF-12 | test_avisa_si_las_direcciones_son_distintas |
 | RF-13 | test_cruce_con_deposito_como_el_ejemplo_del_usuario, test_deposito_con_rollover_pendiente_vale_menos |
 
 ## Demo manual

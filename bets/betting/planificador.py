@@ -314,11 +314,6 @@ def _accion_cruce(partido, cruce, contexto, apuestas, grupo, hoy):
         "y anular el bono o las ganancias."
         for casa, resultados in dobles.items() if len(resultados) == 2
     ]
-    if len({f.recibido_en.casefold() for f in fichas}) > 1:
-        avisos.append(
-            "Las ofertas llegaron a direcciones distintas: el cruce solo vale si las tienes "
-            "todas en tus propias cuentas."
-        )
     if promo:
         for casa, fija in contexto.promos.items():
             if fija.aviso and any(f" en {casa} " in f"{p.casefold()} " for p in pasos):

@@ -79,15 +79,6 @@ def test_oferta_repetida_una_vez_y_orden_por_fecha():
     assert [a.inicio for a in r.acciones] == sorted(a.inicio for a in r.acciones)
 
 
-def test_avisa_si_las_direcciones_son_distintas():
-    otra = core.construir_ficha({"casa": "B", "tipo": "freebet", "importe": 100,
-                                 "recibido_en": "b@example.com", "fecha_limite": "2027-01-31"})
-    r = planifica(freebet("A"), otra)
-    assert any("direcciones distintas" in x for x in r.acciones[0].avisos)
-    mismo = planifica(freebet("A"), freebet("B"))
-    assert not any("direcciones distintas" in x for x in mismo.acciones[0].avisos)
-
-
 def test_cli(tmp_path, capsys):
     fichas = {"fichas": [{"casa": c, "tipo": "freebet", "recibido_en": "a@example.com",
                           "importe": 100, "fecha_limite": "2027-01-31"} for c in "AB"]}

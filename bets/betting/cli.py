@@ -28,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     compare = sub.add_parser(
         "compare",
-        help="Compara cuotas 1X2 de un archivo JSON y calcula el % de pago.",
+        help="Compara cuotas 1X2 de un archivo JSON y calcula el %% de pago.",
     )
     compare.add_argument(
         "archivo",
@@ -76,7 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     freebet = sub.add_parser(
         "freebet",
-        help="Convierte una o varias freebets: dónde cubrir, cuánto, valor y % de conversión.",
+        help="Convierte una o varias freebets: dónde cubrir, cuánto, valor y %% de conversión.",
     )
     freebet.add_argument(
         "archivo",

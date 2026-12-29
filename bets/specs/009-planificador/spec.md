@@ -50,8 +50,6 @@ disponible** en euros (1.000 € si no se indica).
 - RF-10: CUANDO el usuario lo pida, EL SISTEMA emite el plan en JSON.
 - RF-11: SI una entrada no es válida o el capital no es mayor que 0, ENTONCES EL
   SISTEMA aborta con un mensaje de error y salida distinta de 0.
-- RF-12: DONDE un cruce junte ofertas recibidas en direcciones distintas, EL
-  SISTEMA avisa de que solo vale si el usuario las tiene todas en sus cuentas.
 
 ## Requisitos no funcionales
 - Misma entrada, mismo plan. `Decimal` para el dinero; solo biblioteca estándar.
