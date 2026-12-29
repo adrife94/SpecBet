@@ -19,6 +19,9 @@ plan        fichas.json cuotas.json --capital 1000    → qué hacer, en qué or
 --promo     Bet365,Winamax   (flag común)           → posiciona patas de ganar en casas con promo
 ```
 
+Para ir del correo al plan sin escribir comandos, usa `/promos` en Claude Code
+(ver el [README principal](../README.md#el-comando-promos)).
+
 ## Requisitos
 
 - Python 3.11+
