@@ -17,7 +17,7 @@ Promo que añade el usuario (puede venir vacío): $ARGUMENTS
 - En Gmail busca **solo correos de casas de apuestas**, filtrando por remitente:
   `from:(bet365 OR winamax OR volerbet OR yosports OR versus OR betinia OR sportium
   OR speedybet OR bassbet OR pokerstars OR interwetten OR 888sport OR opabet OR
-  olybet OR betstars OR paston OR marbella)`. Añade aquí las casas nuevas que diga
+  olybet OR betstars OR paston OR marbella OR codere OR betsson OR luckia OR 20bet OR bet777 OR casino777)`. Añade aquí las casas nuevas que diga
   el usuario. No hagas búsquedas sin ese filtro, y no abras, resumas ni menciones
   nada que no sea de apuestas deportivas, tampoco avisos de seguridad o personales.
 - Lee **solo los que no estén ya revisados**. Solo lectura: no
@@ -83,3 +83,14 @@ con `--jugar CASA=cubrir` o `--jugar CASA=asegurar`.
   diferencia.
 - Revisa que no se cubra en la casa que tiene el bono activo en ese mismo
   partido; si el plan lo hace, propón otra casa.
+
+## Cuando el usuario pasa sus cuentas
+
+Comprueba las cifras, avisa de las que no cuadren y responde con este formato, por
+partido:
+
+- Tu dinero: lo que ha puesto de su bolsillo
+- Apuestas gratis: el total de freebets usadas
+- Cobras: lo que vuelve (si cambia según el resultado, "unos" y el menor)
+- **Ganancia limpia:** cobras − tu dinero
+- **Liberado:** ganancia limpia / apuestas gratis, en % (solo si hay freebets)
